@@ -1,0 +1,22 @@
+[gd_scene load_steps=2 format=3 uid="uid://4ljt7qm7yp7i"]
+
+[ext_resource type="PackedScene" uid="uid://dg7kqpda74ttw" path="res://orchestrator/scenes/dialogue_message.tscn" id="1_mncer"]
+
+[node name="Node2D" type="Node2D"]
+
+[node name="Node2D" type="Node2D" parent="."]
+position = Vector2(72.786026, 165.06665)
+
+[node name="Polygon2D" type="Polygon2D" parent="Node2D"]
+position = Vector2(91.21399, -67.06665)
+polygon = PackedVector2Array(-1.6009197, -29.37497, -0.7833607, 56.11767, 25, 27, 71, 27, 121, 29, 144.02396, 54.321507, 145.50858, -29.77781)
+uv = PackedVector2Array(-12.893463, -34.950928, -12.893463, 61.049072, 144.10654, 61.049072, 144.10654, -34.950928)
+
+[node name="GraphEdit" type="GraphEdit" parent="."]
+offset_left = -8.0
+offset_right = 922.0
+offset_bottom = 684.0
+
+[node name="DialogueMessage" parent="GraphEdit" instance=ExtResource("1_mncer")]
+visible = false
+script = null
