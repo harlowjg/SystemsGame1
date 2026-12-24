@@ -68,7 +68,46 @@ pub struct Node {
     /// A clipped-on controller module, if any.
     #[serde(default)]
     pub module: Option<crate::control::Controller>,
+    /// Bus bars: active taps per side (absent in older saves: the defaults).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taps: Option<Taps>,
     pub st: NodeState,
+}
+
+/// A bus bar's active taps: `in1..in{inputs}` and `out1..out{outputs}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Taps {
+    pub inputs: u32,
+    pub outputs: u32,
+}
+
+pub const DEFAULT_TAPS: Taps = Taps { inputs: 4, outputs: 6 };
+pub const MAX_TAPS: u32 = 12;
+
+pub fn is_bus(kind: &str) -> bool {
+    kind.starts_with("bus-")
+}
+
+/// A bus tap port's side and number: "in7" → (In, 7).
+fn tap_of(port: &str) -> Option<(Dir, u32)> {
+    if let Some(k) = port.strip_prefix("out") {
+        k.parse().ok().map(|k| (Dir::Out, k))
+    } else {
+        port.strip_prefix("in").and_then(|k| k.parse().ok()).map(|k| (Dir::In, k))
+    }
+}
+
+pub fn tap_active(t: Taps, port: &str) -> bool {
+    match tap_of(port) {
+        Some((Dir::In, k)) => k <= t.inputs,
+        Some((Dir::Out, k)) => k <= t.outputs,
+        None => true,
+    }
+}
+
+/// A bus bar's height: 20 px per tap on its longer side, plus 40.
+pub fn bus_h(t: Taps) -> f64 {
+    20.0 * t.inputs.max(t.outputs) as f64 + 40.0
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -193,7 +232,8 @@ impl World {
         }
         let id = NodeId(self.next_node);
         self.next_node += 1;
-        self.nodes.insert(id, Node { id, kind: kind.to_string(), x, y, knobs, module: None, st });
+        let taps = is_bus(kind).then_some(DEFAULT_TAPS);
+        self.nodes.insert(id, Node { id, kind: kind.to_string(), x, y, knobs, module: None, taps, st });
         Ok(id)
     }
 
@@ -250,6 +290,11 @@ impl World {
     pub fn connect(&mut self, from: PortRef, to: PortRef) -> Result<LinkId, SimError> {
         let fp = self.port_def(&from)?.clone();
         let tp = self.port_def(&to)?.clone();
+        for r in [&from, &to] {
+            if !self.port_active(r) {
+                return Err(SimError::refused(format!("{}.{} is not an active tap (add taps on the bus bar)", r.node, r.port)));
+            }
+        }
         if fp.dir != Dir::Out || tp.dir != Dir::In {
             return Err(SimError::refused("connect an output port to an input port"));
         }
@@ -313,10 +358,98 @@ impl World {
         Ok(id)
     }
 
-    /// Position of a port: ports spread evenly along their side.
+    /// Position of a port: active ports spread evenly along their side.
     pub fn port_pos(&self, r: &PortRef) -> (f64, f64) {
         let n = &self.nodes[&r.node];
-        port_pos_in(self.catalog.get(&n.kind).unwrap(), n.x, n.y, &r.port)
+        port_pos_taps(self.catalog.get(&n.kind).unwrap(), n.x, n.y, self.taps_of(r.node), &r.port)
+    }
+
+    /// A bus bar's taps (defaults when unset); None for other parts.
+    pub fn taps_of(&self, id: NodeId) -> Option<Taps> {
+        self.nodes.get(&id).filter(|n| is_bus(&n.kind)).map(|n| n.taps.unwrap_or(DEFAULT_TAPS))
+    }
+
+    /// False only for a bus bar's ports above its tap counts.
+    pub fn port_active(&self, r: &PortRef) -> bool {
+        self.taps_of(r.node).map_or(true, |t| tap_active(t, &r.port))
+    }
+
+    /// A node's height: the catalog's, or a bus bar's from its taps.
+    pub fn node_h(&self, id: NodeId) -> f64 {
+        match self.taps_of(id) {
+            Some(t) => bus_h(t),
+            None => self.kind_of(id).map_or(0.0, |d| d.h),
+        }
+    }
+
+    /// Set a bus bar's tap count on one side (1..=12). Growing always works. Shrinking moves cables
+    /// above the new count down onto free lower taps (lowest first, in order); if that side has
+    /// more lines than `n`, it is refused with `needs-confirm` naming the lines on the highest
+    /// taps, unless `force`, which sets those aside with their bus end free where the tap was.
+    /// Returns the lines set aside. All or nothing.
+    pub fn set_taps(&mut self, id: NodeId, side: Dir, n: u32, force: bool) -> Result<Vec<LinkId>, SimError> {
+        if !self.nodes.contains_key(&id) {
+            return Err(SimError::not_found(format!("no node {id}")));
+        }
+        let cur = self.taps_of(id).ok_or_else(|| SimError::refused("only bus bars have taps"))?;
+        if !(1..=MAX_TAPS).contains(&n) {
+            return Err(SimError::bad_request(format!("taps must be 1 to {MAX_TAPS}")));
+        }
+        // Lines on this side, by tap number, set-aside lines' plugged ends included.
+        let mut on: Vec<(u32, LinkId, bool)> = vec![];
+        let mut note = |r: &PortRef, l: LinkId, from: bool| {
+            if let Some((d, k)) = tap_of(&r.port).filter(|_| r.node == id) {
+                if d == side {
+                    on.push((k, l, from));
+                }
+            }
+        };
+        for l in self.links.values() {
+            note(&l.from, l.id, true);
+            note(&l.to, l.id, false);
+        }
+        for l in self.loose.values() {
+            if let Some(r) = l.from.port() {
+                note(r, l.id, true);
+            }
+            if let Some(r) = l.to.port() {
+                note(r, l.id, false);
+            }
+        }
+        on.sort();
+        let prefix = if side == Dir::In { "in" } else { "out" };
+        let tap = |k: u32| PortRef { node: id, port: format!("{prefix}{k}") };
+        let mut trial = self.clone();
+        let mut gone = vec![];
+        if on.len() > n as usize {
+            gone = on[n as usize..].iter().map(|x| x.1).collect::<Vec<_>>();
+            if !force {
+                let names = gone.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(", ");
+                return Err(SimError::needs_confirm(format!("shrinking to {n} taps unplugs {} cables: {names}", gone.len()), gone));
+            }
+            for &(k, l, from) in &on[n as usize..] {
+                let (x, y) = trial.port_pos(&tap(k));
+                trial.unplug(l, if from { crate::loose::EndName::From } else { crate::loose::EndName::To }, [x, y])?;
+            }
+            on.truncate(n as usize);
+        }
+        let used: BTreeSet<u32> = on.iter().map(|x| x.0).filter(|&k| k <= n).collect();
+        let mut free = (1..=n).filter(|k| !used.contains(k));
+        for &(_, l, from) in on.iter().filter(|x| x.0 > n) {
+            let new = tap(free.next().expect("at most n lines"));
+            if let Some(link) = trial.links.get_mut(&l) {
+                *(if from { &mut link.from } else { &mut link.to }) = new;
+            } else if let Some(line) = trial.loose.get_mut(&l) {
+                *(if from { &mut line.from } else { &mut line.to }) = crate::loose::End::Port(new);
+            }
+        }
+        let t = if side == Dir::In { Taps { inputs: n, ..cur } } else { Taps { outputs: n, ..cur } };
+        let node = trial.nodes.get_mut(&id).unwrap();
+        node.taps = Some(t);
+        let (x, y) = (node.x, node.y);
+        trial.move_node(id, x, y)?;
+        *self = trial;
+        Ok(gone)
     }
 
     /// Sets a link's bend points (empty = automatic route) and routes it again.
@@ -381,8 +514,9 @@ impl World {
     fn cable_nets_impl(&self, extra: Option<(&PortRef, &PortRef)>, all_breakers_closed: bool, force_open: Option<NodeId>) -> CableNets {
         let mut terms: Vec<(NodeId, String)> = vec![];
         for n in self.nodes.values() {
+            let taps = self.taps_of(n.id);
             for p in &self.catalog.get(&n.kind).unwrap().ports {
-                if p.kind == LinkKind::Cable {
+                if p.kind == LinkKind::Cable && taps.map_or(true, |t| tap_active(t, &p.id)) {
                     terms.push((n.id, p.id.clone()));
                 }
             }
@@ -488,16 +622,24 @@ impl World {
     }
 }
 
+/// A port's position on a part of kind `def` at (x, y), bus bars at their default taps.
 pub fn port_pos_in(def: &KindDef, x: f64, y: f64, port: &str) -> (f64, f64) {
+    port_pos_taps(def, x, y, is_bus(&def.kind).then_some(DEFAULT_TAPS), port)
+}
+
+/// A port's position: active ports spread evenly along their side; a bus bar's height follows its taps.
+pub fn port_pos_taps(def: &KindDef, x: f64, y: f64, taps: Option<Taps>, port: &str) -> (f64, f64) {
     let p = def.port(port).expect("port exists");
-    let same: Vec<&PortDef> = def.ports.iter().filter(|q| q.side == p.side).collect();
+    let h = taps.map_or(def.h, bus_h);
+    let same: Vec<&PortDef> =
+        def.ports.iter().filter(|q| q.side == p.side && (q.id == p.id || taps.map_or(true, |t| tap_active(t, &q.id)))).collect();
     let i = same.iter().position(|q| q.id == p.id).unwrap() as f64;
     let f = (i + 1.0) / (same.len() as f64 + 1.0);
     match p.side {
-        Side::Left => (x, y + def.h * f),
-        Side::Right => (x + def.w, y + def.h * f),
+        Side::Left => (x, y + h * f),
+        Side::Right => (x + def.w, y + h * f),
         Side::Top => (x + def.w * f, y),
-        Side::Bottom => (x + def.w * f, y + def.h),
+        Side::Bottom => (x + def.w * f, y + h),
     }
 }
 

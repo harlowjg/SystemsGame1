@@ -90,6 +90,10 @@ pub struct LayoutNode {
     pub y: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
+    /// Height in px (bus bars grow with their taps).
+    pub h: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taps: Option<crate::world::Taps>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -248,6 +252,8 @@ impl World {
                     x: n.x,
                     y: n.y,
                     module: n.module.as_ref().map(|_| crate::control::MODULE.to_string()),
+                    h: self.node_h(n.id),
+                    taps: self.taps_of(n.id),
                 })
                 .collect(),
             links: self

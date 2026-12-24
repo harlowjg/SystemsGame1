@@ -1,5 +1,7 @@
 import type React from 'react'
-import type { KindDef, KnobDef, LayoutNode, MachineSample, ModuleDef, NodeFrame } from '../protocol'
+import { useState } from 'react'
+import { EngineError, type KindDef, type KnobDef, type LayoutNode, type MachineSample, type ModuleDef, type NodeFrame } from '../protocol'
+import { ConfirmBox } from './ConfirmBox'
 import { fixed, readoutText, show } from './format'
 import { UtilBar } from './UtilBar'
 
@@ -33,9 +35,55 @@ export interface NodePanelProps {
   send: Send
   /** The selected machine's newest history sample, if any. */
   util?: MachineSample
+  /** Commands whose refusal the panel answers (a needs-confirm shrink); falls back to `send`. */
+  request?: (cmd: Record<string, unknown>) => Promise<unknown>
 }
 
-export function NodePanel({ node, def, frame, knobs, modules, send, util }: NodePanelProps): React.JSX.Element {
+const MAX_TAPS = 12
+
+/** "Taps in" / "Taps out" steppers on a bus bar, with a confirm before a shrink unplugs cables. */
+function TapSteppers({ node, request }: { node: LayoutNode; request: (cmd: Record<string, unknown>) => Promise<unknown> }): React.JSX.Element {
+  const taps = node.taps ?? { inputs: 4, outputs: 6 }
+  const [confirm, setConfirm] = useState<{ text: string; cmd: Record<string, unknown> } | null>(null)
+  const set = (side: 'in' | 'out', n: number): void => {
+    const cmd = { cmd: 'set_taps', node: node.id, side, n }
+    request(cmd).catch((e: unknown) => {
+      if (e instanceof EngineError && e.code === 'needs-confirm') {
+        const links = e.links ?? []
+        setConfirm({ text: `Shrink to ${n} taps? This unplugs ${links.length} cables: ${links.join(', ')}`, cmd })
+      }
+    })
+  }
+  return (
+    <>
+      <div className="panel-title">Taps</div>
+      {(['in', 'out'] as const).map((side) => {
+        const n = side === 'in' ? taps.inputs : taps.outputs
+        return (
+          <div className="stepper" key={side}>
+            <span className="stepper-label">{side === 'in' ? 'Taps in' : 'Taps out'}</span>
+            <button aria-label={`Fewer taps ${side}`} disabled={n <= 1} onClick={() => set(side, n - 1)}>−</button>
+            <span className="knob-value">{n}</span>
+            <button aria-label={`More taps ${side}`} disabled={n >= MAX_TAPS} onClick={() => set(side, n + 1)}>+</button>
+          </div>
+        )
+      })}
+      {confirm && (
+        <ConfirmBox
+          text={confirm.text}
+          confirmLabel="Unplug"
+          onConfirm={() => {
+            void request({ ...confirm.cmd, force: true }).catch(() => {})
+            setConfirm(null)
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+    </>
+  )
+}
+
+export function NodePanel({ node, def, frame, knobs, modules, send, util, request }: NodePanelProps): React.JSX.Element {
   const mod = node.module ? modules.find((m) => m.id === node.module) : undefined
   const isMachine = frame?.state !== undefined
   return (
@@ -63,6 +111,18 @@ export function NodePanel({ node, def, frame, knobs, modules, send, util }: Node
       {def.knobs.map((k) => (
         <Knob key={k.id} k={k} value={knobs[k.id] ?? k.default} onSet={(v) => send({ cmd: 'set', node: node.id, knob: k.id, value: v })} />
       ))}
+      {def.kind.startsWith('bus-') && (
+        <TapSteppers
+          node={node}
+          request={
+            request ??
+            ((c) => {
+              send(c)
+              return Promise.resolve()
+            })
+          }
+        />
+      )}
       {isMachine && util && (
         <div className="util-row" title="Share of the last 10 game minutes in each state">
           <span className="util-name">Last 10 min</span>

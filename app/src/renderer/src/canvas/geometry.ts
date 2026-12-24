@@ -1,5 +1,5 @@
 // Port positions (same rule as engine core `port_pos_in`) and hit tests, in world coordinates.
-import type { Catalog, End, KindDef, Layout, LayoutLink, PortDef, PortRef } from '../protocol'
+import type { Catalog, End, KindDef, Layout, LayoutLink, PortDef, PortRef, Taps } from '../protocol'
 
 export interface Pt {
   x: number
@@ -13,20 +13,49 @@ export function kindOf(catalog: Catalog, kind: string): KindDef | undefined {
   return catalog.kinds.find((k) => k.kind === kind)
 }
 
-/** Ports spread evenly along their side. */
-export function portPos(def: KindDef, node: Pt, portId: string): Pt {
+/** A node's position, and (from the layout) its height and a bus bar's taps. */
+export type NodeAt = Pt & { h?: number; taps?: Taps }
+
+const DEFAULT_TAPS: Taps = { inputs: 4, outputs: 6 }
+
+/** A bus bar's taps (the defaults when the layout has none); undefined for other parts. */
+export function nodeTaps(def: KindDef, node: NodeAt): Taps | undefined {
+  return def.kind.startsWith('bus-') ? (node.taps ?? DEFAULT_TAPS) : undefined
+}
+
+function tapActive(t: Taps, id: string): boolean {
+  const m = /^(in|out)(\d+)$/.exec(id)
+  return !m || Number(m[2]) <= (m[1] === 'in' ? t.inputs : t.outputs)
+}
+
+/** The ports drawn and offered: all of them, except a bus bar's taps above its counts. */
+export function activePorts(def: KindDef, node: NodeAt): PortDef[] {
+  const t = nodeTaps(def, node)
+  return t ? def.ports.filter((p) => tapActive(t, p.id)) : def.ports
+}
+
+/** A node's height: the engine's, else a bus bar's from its taps, else the catalog's. */
+export function nodeH(def: KindDef, node: NodeAt): number {
+  const t = nodeTaps(def, node)
+  return node.h ?? (t ? 20 * Math.max(t.inputs, t.outputs) + 40 : def.h)
+}
+
+/** Active ports spread evenly along their side (same rule as engine core `port_pos_taps`). */
+export function portPos(def: KindDef, node: NodeAt, portId: string): Pt {
   const p = def.ports.find((q) => q.id === portId)!
-  const same = def.ports.filter((q) => q.side === p.side)
+  const same = activePorts(def, node).filter((q) => q.side === p.side)
+  if (!same.includes(p)) same.push(p)
   const f = (same.indexOf(p) + 1) / (same.length + 1)
+  const h = nodeH(def, node)
   switch (p.side) {
     case 'left':
-      return { x: node.x, y: node.y + def.h * f }
+      return { x: node.x, y: node.y + h * f }
     case 'right':
-      return { x: node.x + def.w, y: node.y + def.h * f }
+      return { x: node.x + def.w, y: node.y + h * f }
     case 'top':
       return { x: node.x + def.w * f, y: node.y }
     case 'bottom':
-      return { x: node.x + def.w * f, y: node.y + def.h }
+      return { x: node.x + def.w * f, y: node.y + h }
   }
 }
 
@@ -35,7 +64,7 @@ export function hitNode(layout: Layout, catalog: Catalog, p: Pt): string | null 
   for (let i = layout.nodes.length - 1; i >= 0; i--) {
     const n = layout.nodes[i]
     const def = kindOf(catalog, n.kind)
-    if (def && p.x >= n.x && p.x <= n.x + def.w && p.y >= n.y && p.y <= n.y + def.h) return n.id
+    if (def && p.x >= n.x && p.x <= n.x + def.w && p.y >= n.y && p.y <= n.y + nodeH(def, n)) return n.id
   }
   return null
 }
@@ -53,7 +82,7 @@ export function hitPort(layout: Layout, catalog: Catalog, p: Pt): PortHit | null
   for (const n of layout.nodes) {
     const def = kindOf(catalog, n.kind)
     if (!def) continue
-    for (const port of def.ports) {
+    for (const port of activePorts(def, n)) {
       const at = portPos(def, n, port.id)
       const d = Math.hypot(at.x - p.x, at.y - p.y)
       if (d <= bestD) {

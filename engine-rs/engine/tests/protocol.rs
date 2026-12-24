@@ -263,3 +263,24 @@ fn unplug_and_plug_round_trip() {
     assert_eq!(lay["links"].as_array().unwrap().len(), 1);
     assert!(lay.get("loose").is_none(), "{lay}");
 }
+
+#[test]
+fn set_taps_needs_confirm_reply() {
+    let mut s = Session::default();
+    first(&mut s, json!({"cmd":"new","id":"n","scenario":"sandbox"}));
+    let bus = place(&mut s, "bus-48", 0.0);
+    for (i, port) in ["out1", "out2"].iter().enumerate() {
+        let sm = place(&mut s, "smelter", 200.0 + 200.0 * i as f64);
+        ok(connect(&mut s, &bus, port, &sm, "pin"));
+    }
+    let out = send(&mut s, json!({"cmd":"set_taps","id":"t","node":bus,"side":"out","n":1}));
+    assert_eq!(out[0]["code"], "needs-confirm", "{}", out[0]);
+    assert_eq!(out[0]["links"].as_array().unwrap().len(), 1);
+    let out = send(&mut s, json!({"cmd":"set_taps","id":"t2","node":bus,"side":"out","n":1,"force":true}));
+    assert_eq!(out[0]["type"], "ack", "{}", out[0]);
+    assert_eq!(out[0]["links"].as_array().unwrap().len(), 1);
+    let lay = out.iter().find(|v| v["type"] == "layout").unwrap();
+    let n = lay["nodes"].as_array().unwrap().iter().find(|v| v["id"] == bus.as_str()).unwrap();
+    assert_eq!(n["taps"], json!({"inputs":4,"outputs":1}));
+    assert_eq!(n["h"], 120.0);
+}

@@ -57,12 +57,20 @@ export interface PortRef {
   node: string
   port: string
 }
+/** A bus bar's active taps per side. */
+export interface Taps {
+  inputs: number
+  outputs: number
+}
 export interface LayoutNode {
   id: string
   kind: string
   x: number
   y: number
   module?: string
+  /** Height in px from the engine (bus bars grow with their taps); older engines omit it. */
+  h?: number
+  taps?: Taps
 }
 export interface LayoutLink {
   id: string
@@ -173,6 +181,8 @@ export interface ErrorReply {
   id: string | null
   code: string
   message: string
+  /** needs-confirm: the lines the command would unplug. */
+  links?: string[]
 }
 
 export const PROTOCOL = 1
@@ -180,7 +190,8 @@ export const PROTOCOL = 1
 export class EngineError extends Error {
   constructor(
     public code: string,
-    message: string
+    message: string,
+    public links?: string[]
   ) {
     super(message)
     this.name = 'EngineError'
@@ -300,7 +311,7 @@ export class EngineClient {
         const e = msg as unknown as ErrorReply
         if (waiting && id) {
           this.pending.delete(id)
-          waiting.reject(new EngineError(e.code, e.message))
+          waiting.reject(new EngineError(e.code, e.message, e.links))
         } else {
           this.errorCbs.forEach((cb) => cb(e))
         }

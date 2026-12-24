@@ -128,6 +128,9 @@ impl World {
     pub fn plug(&mut self, id: LinkId, end: EndName, port: PortRef) -> Result<(), SimError> {
         let mut line = self.as_loose(id)?;
         let pd = self.port_def(&port)?.clone();
+        if !self.port_active(&port) {
+            return Err(SimError::refused(format!("{}.{} is not an active tap (add taps on the bus bar)", port.node, port.port)));
+        }
         if pd.kind != line.kind {
             return Err(SimError::refused(format!("can't plug a {:?} line into a {:?} port", line.kind, pd.kind).to_lowercase()));
         }

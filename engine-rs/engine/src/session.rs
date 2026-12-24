@@ -236,6 +236,23 @@ impl Session {
                 d.reply.insert("node".into(), json!(n));
                 Ok(d)
             }
+            "set_taps" => {
+                let node = node_field(o, "node")?;
+                let side = match str_field(o, "side")? {
+                    "in" => sg_core::catalog::Dir::In,
+                    "out" => sg_core::catalog::Dir::Out,
+                    s => return Err(bad(format!("side must be \"in\" or \"out\", not {s:?}"))),
+                };
+                let n = num_field(o, "n")?;
+                if n.fract() != 0.0 || n < 0.0 {
+                    return Err(bad("n must be a whole number"));
+                }
+                let force = o.get("force").and_then(Value::as_bool).unwrap_or(false);
+                let gone = w.set_taps(node, side, n as u32, force)?;
+                let mut d = changed();
+                d.reply.insert("links".into(), json!(gone));
+                Ok(d)
+            }
             "unplug" => {
                 let s = str_field(o, "link")?;
                 let link = LinkId::parse(s).ok_or_else(|| bad(format!("bad link id {s}")))?;
@@ -308,5 +325,9 @@ impl Session {
 }
 
 fn error_value(id: &Value, e: &SimError) -> Value {
-    json!({"type":"error","id":id,"code":e.code,"message":e.message})
+    let mut v = json!({"type":"error","id":id,"code":e.code,"message":e.message});
+    if !e.links.is_empty() {
+        v["links"] = json!(e.links);
+    }
+    v
 }

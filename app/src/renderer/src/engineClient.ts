@@ -15,6 +15,17 @@ export function command(cmd: Record<string, unknown>): Promise<unknown> {
   })
 }
 
+/**
+ * Like `command`, but a `needs-confirm` refusal is passed back (rejected) for the caller to ask
+ * the player; every other error is shown as a toast, as `command` does.
+ */
+export function ask(cmd: Record<string, unknown>): Promise<unknown> {
+  return client.request(cmd).catch((e: unknown) => {
+    if (e instanceof EngineError && e.code === 'needs-confirm') throw e
+    say(e instanceof EngineError ? e.message : String(e))
+  })
+}
+
 let wired = false
 export async function connect(): Promise<void> {
   if (!wired) {

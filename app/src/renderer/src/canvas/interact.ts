@@ -1,6 +1,6 @@
 // Pure pointer/keyboard reducer: UI state + event → new state + engine commands.
 import type { Catalog, End, Layout, PortRef } from '../protocol'
-import { hitFreeEnd, hitLink, hitLoose, hitNode, hitPort, hitVia, kindOf, lineAtPort, placeVia, snap, viaInsert, type EndName, type PortHit, type Pt } from './geometry'
+import { hitFreeEnd, hitLink, hitLoose, hitNode, hitPort, hitVia, kindOf, lineAtPort, nodeH, placeVia, snap, viaInsert, type EndName, type PortHit, type Pt } from './geometry'
 
 export interface Camera {
   x: number
@@ -76,7 +76,7 @@ export function fitCamera(ctx: Ctx, vw: number, vh: number): Camera | null {
     x0 = Math.min(x0, n.x)
     y0 = Math.min(y0, n.y)
     x1 = Math.max(x1, n.x + def.w)
-    y1 = Math.max(y1, n.y + def.h)
+    y1 = Math.max(y1, n.y + nodeH(def, n))
   }
   if (!isFinite(x0)) return null
   const m = 40

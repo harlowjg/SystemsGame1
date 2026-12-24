@@ -10,7 +10,7 @@ The app spawns `systems-engine` and talks to it in JSON lines. Modelled on corri
 - Fields are only ever added. Both sides ignore fields they do not know.
 - A request may carry `"id"`; its reply echoes it. Errors look like
   `{"type":"error","id":"r7","code":"refused","message":"voltage mismatch: 12 V to 48 V (use a converter)"}`.
-  Codes: `bad-request` (unreadable line, unknown cmd, missing or bad field), `refused` (the game rules say no), `not-found` (unknown node, port, link, kind or knob), `io` (file problems), `engine` (internal).
+  Codes: `bad-request` (unreadable line, unknown cmd, missing or bad field), `refused` (the game rules say no), `not-found` (unknown node, port, link, kind or knob), `io` (file problems), `engine` (internal), `needs-confirm` (allowed only when resent with `"force": true`; the error carries `links`, the lines it would unplug).
 - The engine keeps running after any error. A line that is not JSON gets an error with `"id": null`.
 - The engine exits 0 on `quit` or when stdin closes.
 
@@ -35,6 +35,7 @@ At 1× speed, 1 real second = 1 game minute and the engine runs 20 ticks per rea
 {"cmd":"splice","id":"r8c","kind":"breaker-48","link":"l4","x":300,"y":190}   // ack adds "node"
 {"cmd":"unplug","id":"r8d","link":"l4","end":"to","x":520,"y":300}   // set that end aside at x,y (or move a free end)
 {"cmd":"plug","id":"r8e","link":"l4","end":"to","port":{"node":"n9","port":"pin"}}
+{"cmd":"set_taps","id":"r8f","node":"n2","side":"out","n":8,"force":false}   // ack adds "links" (set aside)
 {"cmd":"set","id":"r9","node":"n7","knob":"speed","value":0.75}
 {"cmd":"set","id":"r9b","node":"n7","knob":"hold_full","value":1,"module":true}
 {"cmd":"clip","id":"r10","node":"n7","module":"line-controller"}
@@ -71,5 +72,6 @@ Knob values are clamped to the knob's range and snapped to its step. `set` with 
 
 - **Breakers** (`breaker-12`, `breaker-24`, `breaker-48`): `pin` and `pout` join one power network while the breaker is closed: knob `on` = 1 and, if `run` is wired, its value > 0 (an unwired `run` is ignored). Open, the two sides are separate networks. The converter-loop check counts every breaker as closed. Readouts: `state` (1 closed, 0 open) and `w`, the signed watts passing from the in side to the out side (what the out side uses less what it supplies; 0 when open).
 - **Set-aside lines**: `unplug` frees one end of a line (normal or set aside) at x,y; the line moves from `layout.links` to `layout.loose` with the same id, `{id, kind, from, to, path, via?, volts?}`, each end `{"port":{node, port}}` or `{"at":[x, y]}`. A set-aside line carries nothing (no power, material or belt movement; belt items stay put and still appear in `frame.belts`), and its plugged end still holds its port, so `connect` refuses that port. `plug` plugs an end into a port: with the other end free, any free port of the line's kind takes it (a cable takes that port's voltage for its bands); with both ends plugged, every `connect` check applies and the line is a normal link again, keeping its id, bend points and belt items (clamped to the new length). An output at the `to` end or an input at the `from` end turns the line round. Refusals change nothing. `disconnect` and removing a machine delete set-aside lines too; moving a machine reroutes their plugged ends. `layout.loose` is omitted when empty.
+- **Bus bars** (`bus-12`, `bus-24`, `bus-48`): ports `in1..in12` and `out1..out12`, of which `in1..in{inputs}` and `out1..out{outputs}` are active (default 4 in, 6 out; 1 to 12 each). Inactive taps are refused by `connect` and `plug`, carry no power and are not drawn. Layout nodes carry `h` (every node's height; a bus bar's is `20 * max(inputs, outputs) + 40`) and, on bus bars, `taps: {inputs, outputs}`; active ports spread evenly over that height. `set_taps` grows a side freely. Shrinking moves cables on taps above `n` onto the lowest free taps (in order); if the side holds more lines than `n` (set-aside lines' plugged ends count), it is refused with `needs-confirm` naming the lines on the highest taps, and with `force` those are set aside, their bus end free where the tap was.
 - **Splice**: `splice` places a breaker or valve centred at x,y and replaces the line with two (from → part, part → to); bend points before the drop point (along the line) go to the first, the rest to the second. The part must take that line's kind and voltage; any refusal changes nothing.
 - **Valve** (`valve`): passes any material from `in` to `out` through a 5 kg buffer while knob `open` = 1 and `run` (if wired) is high; closed, its buffer fills and upstream backs up. Readout `flow` is the out pipe's kg/min.

@@ -4,7 +4,7 @@ import { FactoryCanvas } from './canvas/FactoryCanvas'
 import { kindOf } from './canvas/geometry'
 import { initialUi, type UiState } from './canvas/interact'
 import { applyBalance, applyBalanceAtStart, editBalance, newWorld, refreshCatalog, resetBalance, type NewKind } from './balance'
-import { client, command, connect, say } from './engineClient'
+import { ask, client, command, connect, say } from './engineClient'
 import { Hud, type BalanceAction } from './panels/Hud'
 import { LoosePanel } from './panels/LoosePanel'
 import { NodePanel } from './panels/NodePanel'
@@ -129,6 +129,7 @@ export function App(): React.JSX.Element {
             knobs={nf?.knobs ?? {}}
             modules={s.catalog.modules}
             send={(c) => void command(c)}
+            request={ask}
             util={history?.samples[history.samples.length - 1]?.machines[node.id]}
           />
         ) : link ? (

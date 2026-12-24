@@ -1,7 +1,7 @@
 // Draws the factory from layout + frame. Every number drawn comes from the engine.
 import { fixed, readoutText } from '../panels/format'
 import type { BeltFrame, Catalog, End, Frame, KindDef, Layout, LayoutLink, LayoutLoose, LinkKind, NodeFrame } from '../protocol'
-import { canAccept, canPlug, GRID, hitLink, hitPort, kindOf, pointAlong, portLabel, portPos, type PortHit, type Pt } from './geometry'
+import { activePorts, canAccept, canPlug, GRID, hitLink, hitPort, kindOf, nodeH, pointAlong, portLabel, portPos, type NodeAt, type PortHit, type Pt } from './geometry'
 import type { UiState } from './interact'
 import { bandDash, bodyColours, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
 
@@ -212,7 +212,9 @@ function endPoint(d: DrawInput, e: End): Pt | undefined {
   return n && def ? portPos(def, n, e.port.port) : undefined
 }
 
-function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: number, nf: NodeFrame | undefined, selected: boolean, module: boolean): void {
+function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, node: NodeAt, nf: NodeFrame | undefined, selected: boolean, module: boolean): void {
+  const { x, y } = node
+  const h = nodeH(def, node)
   ctx.save()
   const border = nf?.state ? STYLE.state[nf.state] : STYLE.node.border
   const body = bodyColours(def.kind, def.category)
@@ -220,7 +222,7 @@ function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: num
   ctx.strokeStyle = selected ? STYLE.node.selected : border
   ctx.lineWidth = selected ? 3 : 2
   ctx.beginPath()
-  ctx.roundRect(x, y, def.w, def.h, 6)
+  ctx.roundRect(x, y, def.w, h, 6)
   ctx.fill()
   ctx.stroke()
   if (nf?.state) {
@@ -246,19 +248,19 @@ function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: num
   if (nf) {
     ctx.fillStyle = body.ink
     for (const r of def.readouts) {
-      if (r.id === 'state' || line > y + def.h - 8) continue
+      if (r.id === 'state' || line > y + h - 8) continue
       const v = nf.readouts[r.id]
       if (v === undefined) continue
       ctx.fillText(`${r.label}: ${readoutText(v, r.unit)}`, x + 8, line, def.w - 16)
       line += 13
     }
     const showsAmps = def.readouts.some((r) => r.id === 'a')
-    if (!showsAmps && nf.a > 0 && line <= y + def.h - 8 && def.ports.some((p) => p.kind === 'cable' && p.dir === 'in')) {
+    if (!showsAmps && nf.a > 0 && line <= y + h - 8 && def.ports.some((p) => p.kind === 'cable' && p.dir === 'in')) {
       ctx.fillText(fixed(nf.a, 'A'), x + 8, line)
     }
     if (nf.venting) {
       ctx.fillStyle = body.ink
-      ctx.fillText('venting', x + def.w - 52, y + def.h - 6)
+      ctx.fillText('venting', x + def.w - 52, y + h - 6)
     }
   }
   if (module) {
@@ -269,8 +271,8 @@ function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: num
     ctx.font = 'bold 9px system-ui'
     ctx.fillText(nf?.ctl?.pull ? 'CTL ■' : 'CTL', x + def.w - tw, y - 1)
   }
-  for (const p of def.ports) {
-    const at = portPos(def, { x, y }, p.id)
+  for (const p of activePorts(def, node)) {
+    const at = portPos(def, node, p.id)
     ctx.fillStyle = STYLE.port.fill[p.kind]
     ctx.beginPath()
     ctx.arc(at.x, at.y, STYLE.port.r, 0, Math.PI * 2)
@@ -335,7 +337,7 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
     if (!def) continue
     const at: Pt = drag.kind === 'node' && drag.node === n.id ? drag.at : n
     const nf = d.frame?.nodes.find((q) => q.id === n.id)
-    drawNode(ctx, def, at.x, at.y, nf, d.ui.selection.node === n.id, !!n.module)
+    drawNode(ctx, def, { ...n, x: at.x, y: at.y }, nf, d.ui.selection.node === n.id, !!n.module)
   }
   const selLink = d.ui.selection.link ? d.layout.links.find((q) => q.id === d.ui.selection.link) : undefined
   if (selLink) drawHandles(ctx, selLink, drag.kind === 'via' && drag.link === selLink.id ? drag : undefined, cam.zoom)
@@ -387,7 +389,7 @@ function drawTargets(
   for (const n of d.layout.nodes) {
     const def = kindOf(d.catalog, n.kind)
     if (!def) continue
-    for (const p of def.ports) {
+    for (const p of activePorts(def, n)) {
       if (from && n.id === from.node && p.id === from.port) continue
       const at = portPos(def, n, p.id)
       ctx.beginPath()

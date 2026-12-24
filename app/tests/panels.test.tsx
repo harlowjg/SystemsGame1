@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Hud } from '../src/renderer/src/panels/Hud'
 import { NodePanel } from '../src/renderer/src/panels/NodePanel'
@@ -7,7 +7,7 @@ import { LoosePanel } from '../src/renderer/src/panels/LoosePanel'
 import { Palette } from '../src/renderer/src/panels/Palette'
 import { StatusBar } from '../src/renderer/src/panels/StatusBar'
 import { fixed } from '../src/renderer/src/panels/format'
-import type { Frame, KindDef, NodeFrame } from '../src/renderer/src/protocol'
+import { EngineError, type Frame, type KindDef, type NodeFrame } from '../src/renderer/src/protocol'
 
 afterEach(cleanup)
 
@@ -209,5 +209,54 @@ describe('LoosePanel', () => {
     expect(screen.getByText('3 items')).toBeTruthy()
     fireEvent.click(screen.getByText('Disconnect'))
     expect(send).toHaveBeenCalledWith({ cmd: 'disconnect', link: 'l9' })
+  })
+})
+
+describe('bus taps', () => {
+  afterEach(cleanup)
+  const tap = (dir: 'in' | 'out', k: number) => ({ id: `${dir}${k}`, side: dir === 'in' ? 'left' : 'right', dir, kind: 'cable', volts: 48, accepts: [] }) as KindDef['ports'][number]
+  const bus: KindDef = {
+    kind: 'bus-48', name: 'Bus bar 48 V', w: 60, h: 160, knobs: [], readouts: [], params: {},
+    ports: [...Array.from({ length: 12 }, (_, i) => tap('in', i + 1)), ...Array.from({ length: 12 }, (_, i) => tap('out', i + 1))]
+  }
+  const node = (outputs: number) => ({ id: 'n7', kind: 'bus-48', x: 0, y: 0, h: 160, taps: { inputs: 4, outputs } })
+
+  it('bus_steppers_send_set_taps', () => {
+    const request = vi.fn(() => Promise.resolve({}))
+    render(<NodePanel node={node(6)} def={bus} knobs={{}} modules={modules} send={() => {}} request={request} />)
+    expect(screen.getByText('Taps out')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('More taps out'))
+    expect(request).toHaveBeenCalledWith({ cmd: 'set_taps', node: 'n7', side: 'out', n: 7 })
+    fireEvent.click(screen.getByLabelText('Fewer taps in'))
+    expect(request).toHaveBeenCalledWith({ cmd: 'set_taps', node: 'n7', side: 'in', n: 3 })
+  })
+
+  it('shrink_confirm_resends_with_force', async () => {
+    const request = vi.fn((c: Record<string, unknown>) =>
+      c.force ? Promise.resolve({}) : Promise.reject(new EngineError('needs-confirm', 'shrinking to 1 taps unplugs 2 cables: l3, l5', ['l3', 'l5']))
+    )
+    render(<NodePanel node={node(3)} def={bus} knobs={{}} modules={modules} send={() => {}} request={request} />)
+    fireEvent.click(screen.getByLabelText('Fewer taps out'))
+    expect(await screen.findByText('Shrink to 2 taps? This unplugs 2 cables: l3, l5')).toBeTruthy()
+    fireEvent.click(screen.getByText('Unplug'))
+    expect(request).toHaveBeenLastCalledWith({ cmd: 'set_taps', node: 'n7', side: 'out', n: 2, force: true })
+    await waitFor(() => expect(screen.queryByText(/Shrink to/)).toBeNull())
+  })
+
+  it('shrink_cancel_sends_nothing_more', async () => {
+    const request = vi.fn(() => Promise.reject(new EngineError('needs-confirm', 'x', ['l3'])))
+    render(<NodePanel node={node(3)} def={bus} knobs={{}} modules={modules} send={() => {}} request={request} />)
+    fireEvent.click(screen.getByLabelText('Fewer taps out'))
+    await screen.findByText(/Shrink to 2 taps/)
+    fireEvent.click(screen.getByText('Cancel'))
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/Shrink to/)).toBeNull()
+  })
+
+  it('steppers_stop_at_1_and_12', () => {
+    const request = vi.fn(() => Promise.resolve({}))
+    render(<NodePanel node={{ ...node(12), taps: { inputs: 1, outputs: 12 } }} def={bus} knobs={{}} modules={modules} send={() => {}} request={request} />)
+    expect((screen.getByLabelText('More taps out') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Fewer taps in') as HTMLButtonElement).disabled).toBe(true)
   })
 })

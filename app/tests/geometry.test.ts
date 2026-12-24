@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { canAccept, hitFreeEnd, hitLink, hitLoose, hitNode, hitPort, kindOf, portLabel, portPos, type PortHit } from '../src/renderer/src/canvas/geometry'
-import type { Catalog, Layout, PortDef } from '../src/renderer/src/protocol'
+import { activePorts, canAccept, hitFreeEnd, hitLink, hitLoose, hitNode, hitPort, kindOf, portLabel, portPos, type PortHit } from '../src/renderer/src/canvas/geometry'
+import type { Catalog, KindDef, Layout, PortDef } from '../src/renderer/src/protocol'
 import { catalog, layout } from './fixtures/world'
 
 const cases = JSON.parse(readFileSync(join(__dirname, '../../fixtures/ports.json'), 'utf-8')) as {
@@ -89,5 +89,33 @@ describe('set-aside lines', () => {
   it('hitLoose_finds_the_line_body', () => {
     expect(hitLoose(loose, { x: 552, y: 200 })).toBe('l9')
     expect(hitLoose(loose, { x: 600, y: 200 })).toBeNull()
+  })
+})
+
+describe('bus taps', () => {
+  const tap = (dir: 'in' | 'out', k: number) => ({ id: `${dir}${k}`, side: dir === 'in' ? 'left' : 'right', dir, kind: 'cable', volts: 48, accepts: [] }) as PortDef
+  const bus: KindDef = {
+    kind: 'bus-48', name: 'Bus bar 48 V', w: 60, h: 160, knobs: [], readouts: [], params: {},
+    ports: [...Array.from({ length: 12 }, (_, i) => tap('in', i + 1)), ...Array.from({ length: 12 }, (_, i) => tap('out', i + 1))]
+  }
+  it('portPos_spreads_active_taps_over_node_height', () => {
+    const node = { id: 'n7', kind: 'bus-48', x: 0, y: 0, h: 200, taps: { inputs: 8, outputs: 6 } }
+    expect(portPos(bus, node, 'in1')).toEqual({ x: 0, y: 200 / 9 })
+    expect(portPos(bus, node, 'in8')).toEqual({ x: 0, y: (200 * 8) / 9 })
+    expect(portPos(bus, node, 'out6')).toEqual({ x: 60, y: (200 * 6) / 7 })
+    expect(activePorts(bus, node).map((p) => p.id)).toContain('in8')
+    expect(activePorts(bus, node).map((p) => p.id)).not.toContain('in9')
+  })
+  it('bus_without_taps_uses_defaults', () => {
+    const node = { id: 'n7', kind: 'bus-48', x: 0, y: 0 }
+    expect(activePorts(bus, node).length).toBe(10)
+    expect(portPos(bus, node, 'in4')).toEqual({ x: 0, y: 128 })
+  })
+  it('hit_tests_use_node_height', () => {
+    const lay: Layout = { type: 'layout', seq: 1, nodes: [{ id: 'n7', kind: 'bus-48', x: 0, y: 0, h: 280, taps: { inputs: 12, outputs: 6 } }], links: [] }
+    const cat: Catalog = { type: 'catalog', kinds: [bus], modules: [] }
+    expect(hitNode(lay, cat, { x: 30, y: 270 })).toBe('n7')
+    expect(hitPort(lay, cat, { x: 0, y: (280 * 12) / 13 })).toMatchObject({ port: 'in12' })
+    expect(hitPort(lay, cat, { x: 60, y: (280 * 7) / 7 - 1 })).toBeNull()
   })
 })
