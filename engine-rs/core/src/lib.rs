@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod error;
 pub mod flow;
 pub mod ids;
+pub mod items;
 pub mod machine;
 pub mod power;
 pub mod time;

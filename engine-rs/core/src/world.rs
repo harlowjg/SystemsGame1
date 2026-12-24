@@ -34,6 +34,16 @@ pub struct NodeState {
     pub starved: bool,
     /// Alternation state for mergers and ratio splitters.
     pub acc: f64,
+    /// Items waiting at input / output ports: port → item types (head first).
+    pub inq: BTreeMap<String, Vec<String>>,
+    pub outq: BTreeMap<String, Vec<String>>,
+    /// Item machines: a cycle is under way, and its progress 0..1.
+    pub busy: bool,
+    pub cycle: f64,
+    /// Items this machine has made.
+    pub made: u64,
+    /// Crate: items received by type.
+    pub counts: BTreeMap<String, u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -59,6 +69,11 @@ pub struct Link {
     pub rate_kg_min: f64,
     #[serde(default)]
     pub element: String,
+    /// Belts: items, head (largest pos) first; the head is waiting at the end.
+    #[serde(default)]
+    pub items: Vec<crate::items::BeltItem>,
+    #[serde(default)]
+    pub blocked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -199,7 +214,7 @@ impl World {
         }
         let id = LinkId(self.next_link);
         self.next_link += 1;
-        self.links.insert(id, Link { id, kind: fp.kind, from, to, path: vec![], length: 0.0, rate_kg_min: 0.0, element: String::new() });
+        self.links.insert(id, Link { id, kind: fp.kind, from, to, path: vec![], length: 0.0, rate_kg_min: 0.0, element: String::new(), items: vec![], blocked: false });
         self.reroute(id);
         Ok(id)
     }
