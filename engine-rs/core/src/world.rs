@@ -48,6 +48,8 @@ pub struct NodeState {
     pub state: crate::machine::MState,
     pub dur: f64,
     pub held: bool,
+    /// Values arriving at data input ports (port → value); 0 when unconnected.
+    pub data_in: BTreeMap<String, f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,6 +59,9 @@ pub struct Node {
     pub x: f64,
     pub y: f64,
     pub knobs: BTreeMap<String, f64>,
+    /// A clipped-on controller module, if any.
+    #[serde(default)]
+    pub module: Option<crate::control::Controller>,
     pub st: NodeState,
 }
 
@@ -136,7 +141,7 @@ impl World {
         }
         let id = NodeId(self.next_node);
         self.next_node += 1;
-        self.nodes.insert(id, Node { id, kind: kind.to_string(), x, y, knobs, st });
+        self.nodes.insert(id, Node { id, kind: kind.to_string(), x, y, knobs, module: None, st });
         Ok(id)
     }
 

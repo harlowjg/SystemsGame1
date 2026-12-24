@@ -13,6 +13,9 @@ fn total(m: Option<&BTreeMap<String, f64>>) -> f64 {
 
 /// Production multiplier: power knob × speed × supplied power share × wear efficiency.
 pub fn factor(world: &World, n: &Node) -> f64 {
+    if n.st.held {
+        return 0.0;
+    }
     let k = |id: &str| n.knobs.get(id).copied().unwrap_or(1.0);
     k("power") * k("speed") * n.st.power_r * crate::machine::node_efficiency(world, n)
 }

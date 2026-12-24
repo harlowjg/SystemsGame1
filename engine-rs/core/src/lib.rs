@@ -1,5 +1,6 @@
 //! SystemsGame simulation core: pure, deterministic, no I/O.
 pub mod catalog;
+pub mod control;
 pub mod error;
 pub mod flow;
 pub mod ids;
