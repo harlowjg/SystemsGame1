@@ -2,6 +2,7 @@
 use crate::catalog::{Catalog, Dir, KindDef, LinkKind, PortDef, Side};
 use crate::error::SimError;
 use crate::ids::{LinkId, NodeId};
+use crate::time::{Clock, Env};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -44,6 +45,8 @@ pub struct World {
     pub next_link: u32,
     pub nodes: BTreeMap<NodeId, Node>,
     pub links: BTreeMap<LinkId, Link>,
+    pub clock: Clock,
+    pub env: Env,
 }
 
 /// Cable networks: each cable port ("terminal") belongs to one net.
@@ -66,7 +69,7 @@ impl World {
     }
 
     pub fn with_catalog(seed: u64, catalog: Catalog) -> World {
-        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new() }
+        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default() }
     }
 
     pub fn kind_of(&self, id: NodeId) -> Result<&KindDef, SimError> {
@@ -214,7 +217,7 @@ impl World {
             }
             r
         }
-        let mut join = |p: &mut Vec<usize>, a: usize, b: usize| {
+        let join = |p: &mut Vec<usize>, a: usize, b: usize| {
             let (ra, rb) = (find(p, a), find(p, b));
             if ra != rb {
                 let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
@@ -286,6 +289,12 @@ impl World {
             false
         }
         (0..nets.count).any(|v| state[v] == 0 && dfs(v, &adj, &mut state))
+    }
+
+    /// Pin sun and wind (0..1) for tests.
+    pub fn set_env_override(&mut self, sun: f64, wind: f64) {
+        self.env.override_ = Some((sun, wind));
+        self.env.update(&self.clock, self.seed);
     }
 
     /// Placeholder until the simulation step exists (Task 9).
