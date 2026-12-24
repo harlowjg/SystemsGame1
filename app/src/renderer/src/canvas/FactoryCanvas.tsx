@@ -94,6 +94,7 @@ export function FactoryCanvas({ ui, setUi, snap, onToggleSnap }: FactoryCanvasPr
       }}
       onPointerMove={(e) => dispatch({ type: 'move', ...local(e), button: e.button })}
       onPointerUp={(e) => dispatch({ type: 'up', ...local(e), button: e.button })}
+      onDoubleClick={(e) => dispatch({ type: 'dblclick', ...local(e), button: 0 })}
       onWheel={(e) => dispatch({ type: 'wheel', ...local(e), button: 0, deltaY: e.deltaY })}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {

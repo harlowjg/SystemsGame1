@@ -141,6 +141,10 @@ export function App(): React.JSX.Element {
               const b = s.frame?.belts.find((q) => q.id === link.id)
               return b ? <div>{`${b.items.length} items${b.blocked ? ' · backed up' : ''}`}</div> : null
             })()}
+            <div className="dim">Double-click the line to add a bend point; drag a handle to move it; double-click a handle to remove it.</div>
+            {(link.via?.length ?? 0) > 0 && (
+              <button onClick={() => void command({ cmd: 'route', link: link.id, via: [] })}>Straighten</button>
+            )}
             <button onClick={() => void command({ cmd: 'disconnect', link: link.id })}>Disconnect</button>
           </div>
         ) : (

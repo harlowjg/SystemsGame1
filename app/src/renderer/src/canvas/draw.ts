@@ -250,6 +250,8 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
     const nf = d.frame?.nodes.find((q) => q.id === n.id)
     drawNode(ctx, def, at.x, at.y, nf, d.ui.selection.node === n.id, !!n.module)
   }
+  const selLink = d.ui.selection.link ? d.layout.links.find((q) => q.id === d.ui.selection.link) : undefined
+  if (selLink) drawHandles(ctx, selLink, drag.kind === 'via' && drag.link === selLink.id ? drag : undefined, cam.zoom)
   if (drag.kind === 'wire') {
     const seg = [drag.from.at.x, drag.from.at.y, drag.at.x, drag.at.y]
     if (drag.from.def.kind === 'cable') {
@@ -266,6 +268,37 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
     const id = hitLink(d.layout, d.ui.hover)
     const l = id ? d.layout.links.find((q) => q.id === id) : undefined
     if (l) drawLabel(ctx, linkLabel(l, d.frame, d.layout, d.catalog), d.ui.hover, cam.zoom)
+  }
+}
+
+/**
+ * Square handles on a selected line's bend points. While one is dragged, a dashed preview runs
+ * from the line's ends through the bend points (the engine draws the real route on release).
+ */
+function drawHandles(
+  ctx: CanvasRenderingContext2D,
+  l: LayoutLink,
+  drag: { index: number; at: Pt } | undefined,
+  zoom: number
+): void {
+  const via = (l.via ?? []).map((v, i): [number, number] => (drag && i === drag.index ? [drag.at.x, drag.at.y] : v))
+  if (drag) {
+    const n = l.path.length
+    const pts = [l.path[0], l.path[1], ...via.flat(), l.path[n - 2], l.path[n - 1]]
+    ctx.strokeStyle = STYLE.handle.stroke
+    ctx.lineWidth = 1.5 / zoom
+    ctx.setLineDash([6 / zoom, 4 / zoom])
+    polyline(ctx, pts)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+  const s = 10 / Math.max(zoom, 0.5)
+  for (const [x, y] of via) {
+    ctx.fillStyle = STYLE.handle.fill
+    ctx.strokeStyle = STYLE.handle.stroke
+    ctx.lineWidth = 2 / zoom
+    ctx.fillRect(x - s / 2, y - s / 2, s, s)
+    ctx.strokeRect(x - s / 2, y - s / 2, s, s)
   }
 }
 

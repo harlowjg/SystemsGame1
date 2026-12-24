@@ -1,6 +1,6 @@
 // Pure pointer/keyboard reducer: UI state + event → new state + engine commands.
 import type { Catalog, Layout } from '../protocol'
-import { hitLink, hitNode, hitPort, kindOf, snap, type PortHit, type Pt } from './geometry'
+import { hitLink, hitNode, hitPort, hitVia, kindOf, snap, viaInsert, type PortHit, type Pt } from './geometry'
 
 export interface Camera {
   x: number
@@ -18,6 +18,8 @@ export type Drag =
   | { kind: 'node'; node: string; offset: Pt; at: Pt; moved: boolean }
   | { kind: 'wire'; from: PortHit; at: Pt }
   | { kind: 'pan'; last: Pt; moved: boolean }
+  /** Moving bend point `index` of a selected link. */
+  | { kind: 'via'; link: string; index: number; at: Pt; moved: boolean }
 
 export interface UiState {
   camera: Camera
@@ -27,7 +29,7 @@ export interface UiState {
 }
 
 export interface PointerEv {
-  type: 'down' | 'move' | 'up' | 'wheel' | 'key' | 'drop'
+  type: 'down' | 'move' | 'up' | 'wheel' | 'key' | 'drop' | 'dblclick'
   x: number
   y: number
   button: number
@@ -80,6 +82,13 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
   switch (ev.type) {
     case 'down': {
       if (ev.button === 1) return { state: { ...s, drag: { kind: 'pan', last: ev, moved: false } }, cmds: [] }
+      // A selected line's bend-point handles sit on top of everything.
+      const sel = s.selection.link ? ctx.layout.links.find((l) => l.id === s.selection.link) : undefined
+      const vi = sel ? hitVia(sel, w) : null
+      if (sel && vi !== null) {
+        const v = sel.via![vi]
+        return { state: { ...s, drag: { kind: 'via', link: sel.id, index: vi, at: { x: v[0], y: v[1] }, moved: false } }, cmds: [] }
+      }
       const port = hitPort(ctx.layout, ctx.catalog, w)
       if (port) return { state: { ...s, drag: { kind: 'wire', from: port, at: w } }, cmds: [] }
       const node = hitNode(ctx.layout, ctx.catalog, w)
@@ -106,6 +115,10 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
         return { state: { ...s, hover, drag: { ...d, at, moved: true } }, cmds: [] }
       }
       if (d.kind === 'wire') return { state: { ...s, hover, drag: { ...d, at: w } }, cmds: [] }
+      if (d.kind === 'via') {
+        const at = { x: snap(w.x, ctx.snap), y: snap(w.y, ctx.snap) }
+        return { state: { ...s, hover, drag: { ...d, at, moved: true } }, cmds: [] }
+      }
       if (d.kind === 'pan') {
         const cam = { ...s.camera, x: s.camera.x + ev.x - d.last.x, y: s.camera.y + ev.y - d.last.y }
         return { state: { ...s, hover, camera: cam, drag: { ...d, last: ev, moved: true } }, cmds: [] }
@@ -116,6 +129,12 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
       const d = s.drag
       const state = { ...s, drag: { kind: 'none' } as Drag }
       if (d.kind === 'node' && d.moved) return { state, cmds: [{ cmd: 'move', node: d.node, x: d.at.x, y: d.at.y }] }
+      if (d.kind === 'via') {
+        const l = ctx.layout.links.find((q) => q.id === d.link)
+        if (!d.moved || !l) return { state, cmds: [] }
+        const via = (l.via ?? []).map((v, i): [number, number] => (i === d.index ? [d.at.x, d.at.y] : v))
+        return { state, cmds: [{ cmd: 'route', link: l.id, via }] }
+      }
       if (d.kind === 'wire') {
         const to = hitPort(ctx.layout, ctx.catalog, w)
         if (!to || to.node === d.from.node && to.port === d.from.port) return { state, cmds: [] }
@@ -146,6 +165,22 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
       if (s.selection.link)
         return { state: { ...s, selection: {} }, cmds: [{ cmd: 'disconnect', link: s.selection.link }] }
       return none
+    }
+    case 'dblclick': {
+      // On a selected line's handle: remove that bend point. On any line: add one there.
+      const sel = s.selection.link ? ctx.layout.links.find((l) => l.id === s.selection.link) : undefined
+      const vi = sel ? hitVia(sel, w) : null
+      if (sel && vi !== null) {
+        const via = (sel.via ?? []).filter((_, i) => i !== vi)
+        return { state: { ...s, drag: { kind: 'none' } }, cmds: [{ cmd: 'route', link: sel.id, via }] }
+      }
+      const id = hitLink(ctx.layout, w)
+      const l = id ? ctx.layout.links.find((q) => q.id === id) : undefined
+      if (!l) return none
+      const { index, point } = viaInsert(l, w, ctx.snap)
+      const via = [...(l.via ?? [])]
+      via.splice(index, 0, point)
+      return { state: { ...s, selection: { link: l.id }, drag: { kind: 'none' } }, cmds: [{ cmd: 'route', link: l.id, via }] }
     }
     case 'drop': {
       if (ev.palette?.kind) {

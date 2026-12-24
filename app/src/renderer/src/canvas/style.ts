@@ -13,6 +13,8 @@ export const STYLE = {
   bg: '#14151f',
   grid: '#1d2030',
   gridMinor: '#181a28',
+  /** Bend-point handles on a selected line. */
+  handle: { fill: '#f1eee3', stroke: '#1d1d1b' },
   node: { fill: '#23263a', border: '#4b5563', selected: '#ffffff', title: '#e5e7eb', text: '#cbd5e1', venting: '#fbbf24' },
   /** Machine states. Validated (dataviz validate_palette, dark, surface #1b1d2b) in the
    *  stack order STATE_ORDER; "off" is a neutral grey outside the categorical set. */

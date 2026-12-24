@@ -1,5 +1,5 @@
 // Port positions (same rule as engine core `port_pos_in`) and hit tests, in world coordinates.
-import type { Catalog, KindDef, Layout, PortDef } from '../protocol'
+import type { Catalog, KindDef, Layout, LayoutLink, PortDef } from '../protocol'
 
 export interface Pt {
   x: number
@@ -106,4 +106,60 @@ export const GRID = 20
 /** A world coordinate to send: whole px, or the nearest grid line when snapping is on. */
 export function snap(v: number, on?: boolean): number {
   return on ? Math.round(v / GRID) * GRID : Math.round(v)
+}
+
+/** Grab distance for a bend-point handle, world px. */
+export const VIA_HIT = 8
+
+/** The bend point of `link` under p (topmost last), or null. */
+export function hitVia(link: LayoutLink, p: Pt): number | null {
+  const v = link.via ?? []
+  for (let i = v.length - 1; i >= 0; i--) {
+    if (Math.abs(p.x - v[i][0]) <= VIA_HIT && Math.abs(p.y - v[i][1]) <= VIA_HIT) return i
+  }
+  return null
+}
+
+/** The point on a flat x,y path closest to p, how far along the path it is, and its leg's axis. */
+export function nearestOnPath(path: number[], p: Pt): { at: Pt; arc: number; horizontal: boolean } {
+  let best = { at: { x: path[0] ?? 0, y: path[1] ?? 0 }, arc: 0, horizontal: true }
+  let bestD = Infinity
+  let run = 0
+  for (let i = 0; i + 3 < path.length; i += 2) {
+    const a = { x: path[i], y: path[i + 1] }
+    const b = { x: path[i + 2], y: path[i + 3] }
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = Math.hypot(dx, dy)
+    const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len)))
+    const at = { x: a.x + dx * t, y: a.y + dy * t }
+    const d = Math.hypot(p.x - at.x, p.y - at.y)
+    if (d < bestD) {
+      bestD = d
+      best = { at, arc: run + len * t, horizontal: Math.abs(dy) < Math.abs(dx) }
+    }
+    run += len
+  }
+  return best
+}
+
+/** How far along the path its first vertex at (x, y) lies, or Infinity if none. */
+function arcOfVertex(path: number[], x: number, y: number): number {
+  let run = 0
+  for (let i = 0; i + 1 < path.length; i += 2) {
+    if (path[i] === x && path[i + 1] === y) return run
+    if (i + 3 < path.length) run += Math.hypot(path[i + 2] - path[i], path[i + 3] - path[i + 1])
+  }
+  return Infinity
+}
+
+/**
+ * Where a new bend point goes for a double-click at p: on the line (snapped only along its leg,
+ * so the route doesn't jog), and its index among the existing bend points, in path order.
+ */
+export function viaInsert(link: LayoutLink, p: Pt, snapOn?: boolean): { index: number; point: [number, number] } {
+  const n = nearestOnPath(link.path, p)
+  const point: [number, number] = n.horizontal ? [snap(n.at.x, snapOn), Math.round(n.at.y)] : [Math.round(n.at.x), snap(n.at.y, snapOn)]
+  const index = (link.via ?? []).filter((v) => arcOfVertex(link.path, v[0], v[1]) < n.arc).length
+  return { index, point }
 }

@@ -66,6 +66,8 @@ export interface LayoutLink {
   to: PortRef
   path: number[]
   length: number
+  /** User bend points (world px), in order; absent = automatic route. */
+  via?: [number, number][]
 }
 export interface Layout {
   type: 'layout'

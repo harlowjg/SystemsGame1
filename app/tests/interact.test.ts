@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { initialUi, reduce, type Ctx, type UiState } from '../src/renderer/src/canvas/interact'
+import type { Layout } from '../src/renderer/src/protocol'
 import { catalog, layout } from './fixtures/world'
 
 const ctx: Ctx = { layout, catalog }
@@ -141,5 +142,68 @@ describe('snap', () => {
   it('drop_kind_snaps', () => {
     const { cmds } = runCtx({ ...ctx, snap: true }, [{ type: 'drop', x: 253, y: 207, button: 0, palette: { kind: 'solar' } }])
     expect(cmds).toEqual([{ cmd: 'place', kind: 'solar', x: 260, y: 200 }])
+  })
+})
+
+describe('route editing', () => {
+  // l1 routed through two bend points; camera is identity, snapping on.
+  const routed: Layout = {
+    ...layout,
+    links: [{ ...layout.links[0], via: [[250, 200], [380, 200]], path: [230, 95, 250, 95, 250, 200, 380, 200, 380, 110, 400, 110], length: 400 }]
+  }
+  const c: Ctx = { layout: routed, catalog, snap: true }
+  const go = (evs: Parameters<typeof reduce>[1][], start: UiState = { ...initialUi(), selection: { link: 'l1' } }) => {
+    let s = start
+    const cmds: Record<string, unknown>[] = []
+    for (const e of evs) {
+      const r = reduce(s, e, c)
+      s = r.state
+      cmds.push(...r.cmds)
+    }
+    return { s, cmds }
+  }
+
+  it('drag_via_sends_route', () => {
+    const { cmds, s } = go([
+      { type: 'down', x: 251, y: 201, button: 0 },
+      { type: 'move', x: 263, y: 217, button: 0 },
+      { type: 'up', x: 263, y: 217, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'route', link: 'l1', via: [[260, 220], [380, 200]] }])
+    expect(s.selection).toEqual({ link: 'l1' })
+  })
+
+  it('click_via_without_moving_sends_nothing', () => {
+    const { cmds } = go([
+      { type: 'down', x: 251, y: 201, button: 0 },
+      { type: 'up', x: 251, y: 201, button: 0 }
+    ])
+    expect(cmds).toEqual([])
+  })
+
+  it('dblclick_line_adds_via_in_order', () => {
+    expect(go([{ type: 'dblclick', x: 322, y: 203, button: 0 }]).cmds).toEqual([
+      { cmd: 'route', link: 'l1', via: [[250, 200], [320, 200], [380, 200]] }
+    ])
+    // On the first leg (before both bend points), kept on the line: y stays 95.
+    expect(go([{ type: 'dblclick', x: 241, y: 96, button: 0 }]).cmds).toEqual([
+      { cmd: 'route', link: 'l1', via: [[240, 95], [250, 200], [380, 200]] }
+    ])
+  })
+
+  it('dblclick_via_removes_it', () => {
+    expect(go([{ type: 'dblclick', x: 380, y: 201, button: 0 }]).cmds).toEqual([{ cmd: 'route', link: 'l1', via: [[250, 200]] }])
+  })
+
+  it('dblclick_line_selects_and_adds', () => {
+    const { s, cmds } = go([{ type: 'dblclick', x: 322, y: 203, button: 0 }], initialUi())
+    expect(s.selection).toEqual({ link: 'l1' })
+    expect(cmds).toHaveLength(1)
+  })
+
+  it('dblclick_empty_does_nothing', () => {
+    const { s, cmds } = go([{ type: 'dblclick', x: 5, y: 500, button: 0 }])
+    expect(cmds).toEqual([])
+    expect(s.selection).toEqual({ link: 'l1' })
   })
 })
