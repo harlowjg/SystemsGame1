@@ -166,3 +166,17 @@ describe('Hud menus', () => {
     expect(screen.getByText('Apply balance file')).toBeTruthy()
   })
 })
+
+describe('Hud snap', () => {
+  const noop = (): void => {}
+  it('hud_snap_toggle', () => {
+    const onSnap = vi.fn()
+    const { rerender } = render(<Hud send={noop} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} snap={true} onSnap={onSnap} />)
+    const b = screen.getByText('Snap')
+    expect(b.className).toContain('on')
+    fireEvent.click(b)
+    expect(onSnap).toHaveBeenCalledTimes(1)
+    rerender(<Hud send={noop} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} snap={false} onSnap={onSnap} />)
+    expect(screen.getByText('Snap').className).not.toContain('on')
+  })
+})

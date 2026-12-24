@@ -99,3 +99,11 @@ export function pointAlong(path: number[], dist: number): Pt {
   }
   return { x: path[0] ?? 0, y: path[1] ?? 0 }
 }
+
+/** Snap grid, world px (the drawn grid's minor lines). */
+export const GRID = 20
+
+/** A world coordinate to send: whole px, or the nearest grid line when snapping is on. */
+export function snap(v: number, on?: boolean): number {
+  return on ? Math.round(v / GRID) * GRID : Math.round(v)
+}

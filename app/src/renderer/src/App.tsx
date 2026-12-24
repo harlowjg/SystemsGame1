@@ -45,6 +45,13 @@ export function App(): React.JSX.Element {
   }, [])
   useAutosave()
   const [statsOpen, setStatsOpen] = useState(!!window.sg?.devStats)
+  // Grid snapping: on unless the player turned it off (remembered between sessions).
+  const [snap, setSnap] = useState(() => localStorage.getItem('sg.snap') !== '0')
+  const toggleSnap = (): void =>
+    setSnap((on) => {
+      localStorage.setItem('sg.snap', on ? '0' : '1')
+      return !on
+    })
   const [history, setHistory] = useState<History>()
   // History: poll while the Stats panel is open, otherwise every 10 s for the node panel.
   useEffect(() => {
@@ -103,10 +110,10 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      <Hud frame={s.frame} stopped={s.engineStopped} send={(c) => void command(c)} onRestart={() => void restart()} onSave={() => void save()} onLoad={() => void load()} onFit={fit} statsOpen={statsOpen} onStats={() => setStatsOpen((o) => !o)} onNew={(k) => void startNew(k)} onBalance={balance} />
+      <Hud frame={s.frame} stopped={s.engineStopped} send={(c) => void command(c)} onRestart={() => void restart()} onSave={() => void save()} onLoad={() => void load()} onFit={fit} statsOpen={statsOpen} onStats={() => setStatsOpen((o) => !o)} onNew={(k) => void startNew(k)} onBalance={balance} snap={snap} onSnap={toggleSnap} />
       {s.catalog ? <Palette catalog={s.catalog} /> : <div className="palette">Connecting…</div>}
       <main className="stage">
-        <FactoryCanvas ui={ui} setUi={setUi} />
+        <FactoryCanvas ui={ui} setUi={setUi} snap={snap} onToggleSnap={toggleSnap} />
         {msg && <div className="toast">{msg}</div>}
       </main>
       <aside className="side">

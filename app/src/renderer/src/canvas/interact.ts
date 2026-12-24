@@ -1,6 +1,6 @@
 // Pure pointer/keyboard reducer: UI state + event → new state + engine commands.
 import type { Catalog, Layout } from '../protocol'
-import { hitLink, hitNode, hitPort, kindOf, type PortHit, type Pt } from './geometry'
+import { hitLink, hitNode, hitPort, kindOf, snap, type PortHit, type Pt } from './geometry'
 
 export interface Camera {
   x: number
@@ -41,6 +41,8 @@ export interface Ctx {
   catalog: Catalog
   /** Canvas size in CSS px (needed for fit). */
   viewport?: { w: number; h: number }
+  /** Snap placed and moved things to the grid. */
+  snap?: boolean
 }
 
 type Cmd = Record<string, unknown>
@@ -100,7 +102,7 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
       const d = s.drag
       const hover = w
       if (d.kind === 'node') {
-        const at = { x: Math.round(w.x - d.offset.x), y: Math.round(w.y - d.offset.y) }
+        const at = { x: snap(w.x - d.offset.x, ctx.snap), y: snap(w.y - d.offset.y, ctx.snap) }
         return { state: { ...s, hover, drag: { ...d, at, moved: true } }, cmds: [] }
       }
       if (d.kind === 'wire') return { state: { ...s, hover, drag: { ...d, at: w } }, cmds: [] }
@@ -147,7 +149,7 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
     }
     case 'drop': {
       if (ev.palette?.kind) {
-        return { state: s, cmds: [{ cmd: 'place', kind: ev.palette.kind, x: Math.round(w.x), y: Math.round(w.y) }] }
+        return { state: s, cmds: [{ cmd: 'place', kind: ev.palette.kind, x: snap(w.x, ctx.snap), y: snap(w.y, ctx.snap) }] }
       }
       if (ev.palette?.module) {
         const node = hitNode(ctx.layout, ctx.catalog, w)

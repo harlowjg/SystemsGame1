@@ -112,3 +112,34 @@ describe('fit', () => {
     expect(r.cmds).toEqual([])
   })
 })
+
+describe('snap', () => {
+  const runCtx = (c: Ctx, evs: Parameters<typeof reduce>[1][], start: UiState = initialUi()) => {
+    let s = start
+    const cmds: Record<string, unknown>[] = []
+    for (const e of evs) {
+      const r = reduce(s, e, c)
+      s = r.state
+      cmds.push(...r.cmds)
+    }
+    return { s, cmds }
+  }
+  const drag = [
+    { type: 'down' as const, x: 150, y: 60, button: 0 },
+    { type: 'move' as const, x: 183, y: 97, button: 0 },
+    { type: 'up' as const, x: 183, y: 97, button: 0 }
+  ]
+
+  it('drag_node_snaps_when_on', () => {
+    expect(runCtx({ ...ctx, snap: true }, drag).cmds).toEqual([{ cmd: 'move', node: 'n1', x: 140, y: 80 }])
+  })
+
+  it('drag_node_free_when_off', () => {
+    expect(runCtx({ ...ctx, snap: false }, drag).cmds).toEqual([{ cmd: 'move', node: 'n1', x: 133, y: 87 }])
+  })
+
+  it('drop_kind_snaps', () => {
+    const { cmds } = runCtx({ ...ctx, snap: true }, [{ type: 'drop', x: 253, y: 207, button: 0, palette: { kind: 'solar' } }])
+    expect(cmds).toEqual([{ cmd: 'place', kind: 'solar', x: 260, y: 200 }])
+  })
+})

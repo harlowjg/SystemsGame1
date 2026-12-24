@@ -1,7 +1,7 @@
 // Draws the factory from layout + frame. Every number drawn comes from the engine.
 import { fixed, readoutText } from '../panels/format'
 import type { BeltFrame, Catalog, Frame, KindDef, Layout, LayoutLink, NodeFrame } from '../protocol'
-import { hitLink, kindOf, pointAlong, portPos, type Pt } from './geometry'
+import { GRID, hitLink, kindOf, pointAlong, portPos, type Pt } from './geometry'
 import type { UiState } from './interact'
 import { bandDash, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
 
@@ -207,10 +207,26 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
   const cam = d.ui.camera
   const dpr = window.devicePixelRatio || 1
   ctx.setTransform(cam.zoom * dpr, 0, 0, cam.zoom * dpr, cam.x * dpr, cam.y * dpr)
-  // Faint grid.
-  ctx.strokeStyle = STYLE.grid
+  // Faint grid: minor lines at the snap step (when zoomed in enough to see them), major every 40.
   ctx.lineWidth = 1
-  const g = 40
+  if (cam.zoom >= 0.6) {
+    ctx.strokeStyle = STYLE.gridMinor
+    const m = GRID
+    const mx = Math.floor(-cam.x / cam.zoom / m) * m
+    const my = Math.floor(-cam.y / cam.zoom / m) * m
+    ctx.beginPath()
+    for (let gx = mx; gx < mx + width / cam.zoom + m; gx += m) {
+      ctx.moveTo(gx, my)
+      ctx.lineTo(gx, my + height / cam.zoom + m)
+    }
+    for (let gy = my; gy < my + height / cam.zoom + m; gy += m) {
+      ctx.moveTo(mx, gy)
+      ctx.lineTo(mx + width / cam.zoom + m, gy)
+    }
+    ctx.stroke()
+  }
+  ctx.strokeStyle = STYLE.grid
+  const g = 2 * GRID
   const x0 = Math.floor(-cam.x / cam.zoom / g) * g
   const y0 = Math.floor(-cam.y / cam.zoom / g) * g
   for (let gx = x0; gx < x0 + width / cam.zoom + g; gx += g) {

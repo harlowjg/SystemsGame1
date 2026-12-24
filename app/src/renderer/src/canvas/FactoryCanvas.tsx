@@ -6,7 +6,14 @@ import { DND_TYPE } from '../panels/Palette'
 import { draw } from './draw'
 import { reduce, type PointerEv, type UiState } from './interact'
 
-export function FactoryCanvas({ ui, setUi }: { ui: React.MutableRefObject<UiState>; setUi: (s: UiState) => void }): React.JSX.Element {
+export interface FactoryCanvasProps {
+  ui: React.MutableRefObject<UiState>
+  setUi: (s: UiState) => void
+  snap?: boolean
+  onToggleSnap?: () => void
+}
+
+export function FactoryCanvas({ ui, setUi, snap, onToggleSnap }: FactoryCanvasProps): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -35,7 +42,7 @@ export function FactoryCanvas({ ui, setUi }: { ui: React.MutableRefObject<UiStat
     if (!s.catalog) return
     const c = ref.current
     const viewport = c ? { w: c.clientWidth, h: c.clientHeight } : undefined
-    const r = reduce(ui.current, ev, { layout: s.layout, catalog: s.catalog, viewport })
+    const r = reduce(ui.current, ev, { layout: s.layout, catalog: s.catalog, viewport, snap })
     ui.current = r.state
     setUi(r.state)
     r.cmds.forEach((c) => void command(c))
@@ -66,6 +73,10 @@ export function FactoryCanvas({ ui, setUi }: { ui: React.MutableRefObject<UiStat
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.target as HTMLElement).tagName === 'INPUT') return
+      if ((e.key === 'g' || e.key === 'G') && !e.ctrlKey && !e.metaKey) {
+        onToggleSnap?.()
+        return
+      }
       dispatch({ type: 'key', x: 0, y: 0, button: 0, key: e.key })
     }
     window.addEventListener('keydown', onKey)

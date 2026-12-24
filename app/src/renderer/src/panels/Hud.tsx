@@ -59,10 +59,13 @@ export interface HudProps {
   onStats?: () => void
   onNew?: (kind: NewKind) => void
   onBalance?: (action: BalanceAction) => void
+  /** Grid snapping, toggled here or with G. */
+  snap?: boolean
+  onSnap?: () => void
 }
 
 export function Hud(props: HudProps): React.JSX.Element {
-  const { frame, stopped, send, onRestart, onSave, onLoad, onFit, statsOpen, onStats, onNew, onBalance } = props
+  const { frame, stopped, send, onRestart, onSave, onLoad, onFit, statsOpen, onStats, onNew, onBalance, snap, onSnap } = props
   const [menu, setMenu] = useState<MenuId>(null)
   const toggle = (m: MenuId) => () => setMenu((cur) => (cur === m ? null : m))
   const pick = <T,>(f?: (v: T) => void) => (v: T) => {
@@ -106,6 +109,11 @@ export function Hud(props: HudProps): React.JSX.Element {
           {onStats && (
             <button className={statsOpen ? 'on' : ''} onClick={onStats}>
               Stats
+            </button>
+          )}
+          {onSnap && (
+            <button className={snap ? 'on' : ''} onClick={onSnap} title="Snap to grid (G)">
+              Snap
             </button>
           )}
           <button onClick={onFit}>Fit</button>
