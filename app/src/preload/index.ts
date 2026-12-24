@@ -1,0 +1,24 @@
+import { contextBridge, ipcRenderer } from 'electron'
+
+export interface EngineExit {
+  code: number | null
+  stderrTail: string[]
+  exe: string
+}
+
+const api = {
+  send: (obj: object): void => ipcRenderer.send('sg:send', obj),
+  onLine: (cb: (line: string) => void): void => {
+    ipcRenderer.on('sg:line', (_e, line: string) => cb(line))
+  },
+  onEngineExit: (cb: (info: EngineExit) => void): void => {
+    ipcRenderer.on('sg:engine-exit', (_e, info: EngineExit) => cb(info))
+  },
+  restart: (): Promise<void> => ipcRenderer.invoke('sg:restart'),
+  autosavePath: (): Promise<string> => ipcRenderer.invoke('sg:autosave-path'),
+  chooseSave: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-save'),
+  chooseLoad: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-load')
+}
+
+export type SgApi = typeof api
+contextBridge.exposeInMainWorld('sg', api)
