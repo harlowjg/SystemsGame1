@@ -200,7 +200,15 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
     }
     case 'drop': {
       if (ev.palette?.kind) {
-        return { state: s, cmds: [{ cmd: 'place', kind: ev.palette.kind, x: snap(w.x, ctx.snap), y: snap(w.y, ctx.snap) }] }
+        const kind = ev.palette.kind
+        // A breaker dropped on a cable, or a valve on a pipe, goes into that line.
+        const lineKind = kind.startsWith('breaker-') ? 'cable' : kind === 'valve' ? 'pipe' : undefined
+        const hit = lineKind ? hitLink(ctx.layout, w) : null
+        const line = hit ? ctx.layout.links.find((l) => l.id === hit) : undefined
+        if (line && line.kind === lineKind) {
+          return { state: s, cmds: [{ cmd: 'splice', kind, link: line.id, x: snap(w.x, ctx.snap), y: snap(w.y, ctx.snap) }] }
+        }
+        return { state: s, cmds: [{ cmd: 'place', kind, x: snap(w.x, ctx.snap), y: snap(w.y, ctx.snap) }] }
       }
       if (ev.palette?.module) {
         const node = hitNode(ctx.layout, ctx.catalog, w)

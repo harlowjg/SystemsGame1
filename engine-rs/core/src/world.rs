@@ -277,6 +277,29 @@ impl World {
         Ok(id)
     }
 
+    /// Put a breaker or valve into an existing line at (x, y): the part is placed centred there and
+    /// the line becomes two, from → part and part → to, sharing the bend points either side of
+    /// the drop point. All or nothing: on any refusal the world is unchanged.
+    pub fn splice(&mut self, kind: &str, link: LinkId, x: f64, y: f64) -> Result<NodeId, SimError> {
+        let l = self.links.get(&link).ok_or_else(|| SimError::not_found(format!("no link {link}")))?.clone();
+        let def = self.catalog.get(kind).ok_or_else(|| SimError::bad_request(format!("unknown kind {kind}")))?.clone();
+        let port = |dir: Dir| def.ports.iter().find(|p| p.dir == dir && p.kind == l.kind && p.kind != LinkKind::Data).map(|p| p.id.clone());
+        let (Some(pin), Some(pout)) = (port(Dir::In), port(Dir::Out)) else {
+            return Err(SimError::refused(format!("a {} can't go into a {:?} line", def.name, l.kind).to_lowercase()));
+        };
+        let at = arc_of(&l.path, (x, y));
+        let (before, after): (Vec<[f64; 2]>, Vec<[f64; 2]>) = l.via.iter().partition(|v| arc_of(&l.path, (v[0], v[1])) < at);
+        let mut trial = self.clone();
+        let id = trial.place(kind, x - def.w / 2.0, y - def.h / 2.0)?;
+        trial.disconnect(link)?;
+        let a = trial.connect(l.from.clone(), PortRef { node: id, port: pin })?;
+        trial.set_route(a, before)?;
+        let b = trial.connect(PortRef { node: id, port: pout }, l.to.clone())?;
+        trial.set_route(b, after)?;
+        *self = trial;
+        Ok(id)
+    }
+
     /// Position of a port: ports spread evenly along their side.
     pub fn port_pos(&self, r: &PortRef) -> (f64, f64) {
         let n = &self.nodes[&r.node];
@@ -536,6 +559,26 @@ pub fn route_via(p0: (f64, f64), s0: Side, p1: (f64, f64), s1: Side, stub0: f64,
         out.push((q, keep));
     }
     out.iter().flat_map(|(p, _)| [p.0, p.1]).collect()
+}
+
+/// Distance along `path` (flat x,y pairs) of the point on it nearest `p`.
+pub fn arc_of(path: &[f64], p: (f64, f64)) -> f64 {
+    let (mut best, mut best_arc, mut run) = (f64::INFINITY, 0.0, 0.0);
+    for s in path.chunks_exact(2).collect::<Vec<_>>().windows(2) {
+        let (a, b) = ((s[0][0], s[0][1]), (s[1][0], s[1][1]));
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len2 = dx * dx + dy * dy;
+        let t = if len2 > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        let (qx, qy) = (a.0 + t * dx, a.1 + t * dy);
+        let d = (p.0 - qx).hypot(p.1 - qy);
+        let len = len2.sqrt();
+        if d < best {
+            best = d;
+            best_arc = run + t * len;
+        }
+        run += len;
+    }
+    best_arc
 }
 
 pub fn path_length(path: &[f64]) -> f64 {

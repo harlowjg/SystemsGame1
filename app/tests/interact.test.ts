@@ -280,3 +280,25 @@ describe('route editing, real pointer sequences', () => {
     expect(go(true, [{ type: 'dblclick', x: 150, y: 60, button: 0 }]).cmds).toEqual([])
   })
 })
+
+describe('splice', () => {
+  const cableCtx: Ctx = {
+    layout: {
+      ...layout,
+      nodes: [...layout.nodes, { id: 'n3', kind: 'solar', x: 100, y: 300 }],
+      links: [...layout.links, { id: 'l2', kind: 'cable', from: { node: 'n3', port: 'pout' }, to: { node: 'n1', port: 'pin' }, path: [220, 340, 240, 340, 240, 400, 80, 400, 80, 80, 100, 80], length: 600 }]
+    },
+    catalog
+  }
+  const drop = (kind: string, x: number, y: number) => reduce(initialUi(), { type: 'drop', x, y, button: 0, palette: { kind } }, cableCtx).cmds
+
+  it('drop_breaker_on_cable_splices', () => {
+    expect(drop('breaker-48', 240, 370)).toEqual([{ cmd: 'splice', kind: 'breaker-48', link: 'l2', x: 240, y: 370 }])
+  })
+  it('drop_breaker_on_empty_floor_places', () => {
+    expect(drop('breaker-48', 700, 700)).toEqual([{ cmd: 'place', kind: 'breaker-48', x: 700, y: 700 }])
+  })
+  it('drop_valve_on_belt_places', () => {
+    expect(drop('valve', 300, 110)[0].cmd).toBe('place')
+  })
+})

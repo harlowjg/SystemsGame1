@@ -229,3 +229,17 @@ fn route_request_acks_and_relayouts() {
     let l = cleared.iter().find(|v| v["type"] == "layout").unwrap()["links"][0].clone();
     assert!(l.get("via").is_none(), "{l}");
 }
+
+#[test]
+fn splice_replies_node() {
+    let mut s = Session::default();
+    first(&mut s, json!({"cmd":"new","id":"n","scenario":"sandbox"}));
+    let t = place(&mut s, "tank-fe", 0.0);
+    let p = place(&mut s, "press", 400.0);
+    let c = connect(&mut s, &t, "out", &p, "in");
+    let link = c["link"].as_str().unwrap().to_string();
+    let out = send(&mut s, json!({"cmd":"splice","id":"s","kind":"valve","link":link,"x":250,"y":40}));
+    assert_eq!(out[0]["type"], "ack", "{}", out[0]);
+    assert!(out[0]["node"].is_string(), "{}", out[0]);
+    assert!(out.iter().any(|v| v["type"] == "layout"));
+}

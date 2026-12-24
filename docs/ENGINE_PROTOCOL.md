@@ -32,6 +32,7 @@ At 1× speed, 1 real second = 1 game minute and the engine runs 20 ticks per rea
 {"cmd":"connect","id":"r7","from":{"node":"n3","port":"out"},"to":{"node":"n7","port":"in"}}
 {"cmd":"disconnect","id":"r8","link":"l4"}
 {"cmd":"route","id":"r8b","link":"l4","via":[[300,120],[300,260]]}   // [] = automatic route
+{"cmd":"splice","id":"r8c","kind":"breaker-48","link":"l4","x":300,"y":190}   // ack adds "node"
 {"cmd":"set","id":"r9","node":"n7","knob":"speed","value":0.75}
 {"cmd":"set","id":"r9b","node":"n7","knob":"hold_full","value":1,"module":true}
 {"cmd":"clip","id":"r10","node":"n7","module":"line-controller"}
@@ -67,4 +68,5 @@ Knob values are clamped to the knob's range and snapped to its step. `set` with 
 ## Parts with special rules
 
 - **Breakers** (`breaker-12`, `breaker-24`, `breaker-48`): `pin` and `pout` join one power network while the breaker is closed: knob `on` = 1 and, if `run` is wired, its value > 0 (an unwired `run` is ignored). Open, the two sides are separate networks. The converter-loop check counts every breaker as closed. Readouts: `state` (1 closed, 0 open) and `w`, the signed watts passing from the in side to the out side (what the out side uses less what it supplies; 0 when open).
+- **Splice**: `splice` places a breaker or valve centred at x,y and replaces the line with two (from → part, part → to); bend points before the drop point (along the line) go to the first, the rest to the second. The part must take that line's kind and voltage; any refusal changes nothing.
 - **Valve** (`valve`): passes any material from `in` to `out` through a 5 kg buffer while knob `open` = 1 and `run` (if wired) is high; closed, its buffer fills and upstream backs up. Readout `flow` is the out pipe's kg/min.

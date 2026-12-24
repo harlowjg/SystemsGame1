@@ -223,6 +223,14 @@ impl Session {
                 w.set_route(link, via)?;
                 Ok(changed())
             }
+            "splice" => {
+                let s = str_field(o, "link")?;
+                let link = LinkId::parse(s).ok_or_else(|| bad(format!("bad link id {s}")))?;
+                let n = w.splice(str_field(o, "kind")?, link, num_field(o, "x")?, num_field(o, "y")?)?;
+                let mut d = changed();
+                d.reply.insert("node".into(), json!(n));
+                Ok(d)
+            }
             "disconnect" => {
                 let s = str_field(o, "link")?;
                 w.disconnect(LinkId::parse(s).ok_or_else(|| bad(format!("bad link id {s}")))?)?;

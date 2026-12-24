@@ -122,3 +122,48 @@ fn closed_valve_blocks_upstream() {
     assert!(inbuf(&w, p, "in", "Fe") > 0.0);
     assert!(readouts(&w, v)["flow"] > 0.0);
 }
+
+/// battery at (0,0), its pout at (120,40); smelter at (600,200), its pin at (600,230);
+/// the cable runs through bend points (300,40) and (300,230).
+fn bent_cable(w: &mut World) -> (sg_core::ids::NodeId, sg_core::ids::NodeId, sg_core::ids::LinkId) {
+    let b = w.place("battery", 0.0, 0.0).unwrap();
+    let sm = w.place("smelter", 600.0, 200.0).unwrap();
+    let l = wire(w, b, "pout", sm, "pin");
+    w.set_route(l, vec![[300.0, 40.0], [300.0, 230.0]]).unwrap();
+    (b, sm, l)
+}
+
+#[test]
+fn splice_breaker_into_cable() {
+    let mut w = world();
+    w.set_env_override(0.0, 0.0);
+    let (b, sm, l) = bent_cable(&mut w);
+    let br = w.splice("breaker-48", l, 300.0, 135.0).unwrap();
+    assert_eq!((w.nodes[&br].x, w.nodes[&br].y), (270.0, 115.0));
+    assert!(!w.links.contains_key(&l));
+    let first = w.links.values().find(|k| k.from == pr(b, "pout")).expect("battery → breaker");
+    assert_eq!(first.to, pr(br, "pin"));
+    assert_eq!(first.via, vec![[300.0, 40.0]]);
+    let second = w.links.values().find(|k| k.to == pr(sm, "pin")).expect("breaker → smelter");
+    assert_eq!(second.from, pr(br, "pout"));
+    assert_eq!(second.via, vec![[300.0, 230.0]]);
+    sg_core::power::solve(&mut w, DT);
+    assert!((w.nodes[&sm].st.watts - 250.0).abs() < 1e-9);
+}
+
+#[test]
+fn splice_refusals_change_nothing() {
+    let mut w = world();
+    let (_, _, cable) = bent_cable(&mut w);
+    let (t, p) = (at(&mut w, "tank-fe"), at(&mut w, "press"));
+    let pipe = wire(&mut w, t, "out", p, "in");
+    let (pr_, asm) = (at(&mut w, "press"), at(&mut w, "assembler"));
+    let belt = wire(&mut w, pr_, "out", asm, "in");
+    let before = w.save_json();
+    for (kind, link) in [("breaker-12", cable), ("valve", cable), ("breaker-48", pipe), ("valve", belt)] {
+        assert!(w.splice(kind, link, 300.0, 135.0).is_err(), "{kind} on {link}");
+        assert_eq!(w.save_json(), before, "{kind} on {link} changed the world");
+    }
+    assert!(w.splice("valve", sg_core::ids::LinkId(999), 0.0, 0.0).is_err());
+    assert_eq!(w.save_json(), before);
+}
