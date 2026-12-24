@@ -1,0 +1,16 @@
+[package]
+name = "sg_engine"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "systems-engine"
+path = "src/main.rs"
+
+[dependencies]
+sg_core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true

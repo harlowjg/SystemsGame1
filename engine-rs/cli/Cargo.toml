@@ -1,0 +1,14 @@
+[package]
+name = "sg_cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "systems-cli"
+path = "src/main.rs"
+
+[dependencies]
+sg_core = { path = "../core" }
+sg_engine = { path = "../engine" }
+serde.workspace = true
+serde_json.workspace = true
