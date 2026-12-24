@@ -86,7 +86,7 @@ struct CatalogFile {
 
 impl Catalog {
     pub fn builtin() -> Catalog {
-        Catalog::from_toml(include_str!("../data/catalog.toml")).expect("builtin catalog")
+        Catalog::from_toml(BUILTIN_TOML).expect("builtin catalog")
     }
 
     /// Parse a catalog. Every kind with a data output port `d` gets a
@@ -115,3 +115,6 @@ impl Catalog {
         self.kinds.get(kind)
     }
 }
+
+/// The built-in catalog source, exposed so tests can extend it.
+pub const BUILTIN_TOML: &str = include_str!("../data/catalog.toml");

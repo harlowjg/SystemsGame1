@@ -1,0 +1,333 @@
+//! The world: nodes, links and the layout commands that change them.
+use crate::catalog::{Catalog, Dir, KindDef, LinkKind, PortDef, Side};
+use crate::error::SimError;
+use crate::ids::{LinkId, NodeId};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct PortRef {
+    pub node: NodeId,
+    pub port: String,
+}
+
+/// Per-node runtime state; fields are added by the simulation modules.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NodeState {}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Node {
+    pub id: NodeId,
+    pub kind: String,
+    pub x: f64,
+    pub y: f64,
+    pub knobs: BTreeMap<String, f64>,
+    pub st: NodeState,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Link {
+    pub id: LinkId,
+    pub kind: LinkKind,
+    pub from: PortRef,
+    pub to: PortRef,
+    pub path: Vec<f64>,
+    pub length: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct World {
+    #[serde(skip, default = "Catalog::builtin")]
+    pub catalog: Catalog,
+    pub seed: u64,
+    pub next_node: u32,
+    pub next_link: u32,
+    pub nodes: BTreeMap<NodeId, Node>,
+    pub links: BTreeMap<LinkId, Link>,
+}
+
+/// Cable networks: each cable port ("terminal") belongs to one net.
+/// Nets are numbered in order of their lowest (node id, port id) terminal.
+#[derive(Clone, Debug, Default)]
+pub struct CableNets {
+    pub net_of: BTreeMap<(NodeId, String), usize>,
+    pub count: usize,
+}
+
+const STUB: f64 = 20.0;
+
+pub fn is_converter(kind: &str) -> bool {
+    kind.starts_with("conv-")
+}
+
+impl World {
+    pub fn new(seed: u64) -> World {
+        World::with_catalog(seed, Catalog::builtin())
+    }
+
+    pub fn with_catalog(seed: u64, catalog: Catalog) -> World {
+        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new() }
+    }
+
+    pub fn kind_of(&self, id: NodeId) -> Result<&KindDef, SimError> {
+        let n = self.nodes.get(&id).ok_or_else(|| SimError::not_found(format!("no node {id}")))?;
+        Ok(self.catalog.get(&n.kind).expect("placed kinds exist"))
+    }
+
+    fn port_def(&self, r: &PortRef) -> Result<&PortDef, SimError> {
+        self.kind_of(r.node)?
+            .port(&r.port)
+            .ok_or_else(|| SimError::not_found(format!("{} has no port {}", r.node, r.port)))
+    }
+
+    pub fn place(&mut self, kind: &str, x: f64, y: f64) -> Result<NodeId, SimError> {
+        let def = self.catalog.get(kind).ok_or_else(|| SimError::not_found(format!("unknown kind {kind}")))?;
+        let knobs = def.knobs.iter().map(|k| (k.id.clone(), k.default)).collect();
+        let id = NodeId(self.next_node);
+        self.next_node += 1;
+        self.nodes.insert(id, Node { id, kind: kind.to_string(), x, y, knobs, st: NodeState::default() });
+        Ok(id)
+    }
+
+    pub fn move_node(&mut self, id: NodeId, x: f64, y: f64) -> Result<(), SimError> {
+        let n = self.nodes.get_mut(&id).ok_or_else(|| SimError::not_found(format!("no node {id}")))?;
+        n.x = x;
+        n.y = y;
+        let touching: Vec<LinkId> =
+            self.links.values().filter(|l| l.from.node == id || l.to.node == id).map(|l| l.id).collect();
+        for l in touching {
+            self.reroute(l);
+        }
+        Ok(())
+    }
+
+    pub fn remove(&mut self, id: NodeId) -> Result<(), SimError> {
+        self.nodes.remove(&id).ok_or_else(|| SimError::not_found(format!("no node {id}")))?;
+        self.links.retain(|_, l| l.from.node != id && l.to.node != id);
+        Ok(())
+    }
+
+    pub fn disconnect(&mut self, id: LinkId) -> Result<(), SimError> {
+        self.links.remove(&id).map(|_| ()).ok_or_else(|| SimError::not_found(format!("no link {id}")))
+    }
+
+    pub fn set_knob(&mut self, id: NodeId, knob: &str, value: f64) -> Result<(), SimError> {
+        let def = self
+            .kind_of(id)?
+            .knob(knob)
+            .ok_or_else(|| SimError::not_found(format!("{id} has no knob {knob}")))?
+            .clone();
+        let v = value.clamp(def.min, def.max);
+        let v = if def.step > 0.0 { def.min + ((v - def.min) / def.step).round() * def.step } else { v };
+        let v = v.clamp(def.min, def.max);
+        self.nodes.get_mut(&id).unwrap().knobs.insert(knob.to_string(), v);
+        Ok(())
+    }
+
+    /// The link attached to a port, if any (first one for fanned-out data ports).
+    pub fn link_at(&self, r: &PortRef) -> Option<&Link> {
+        self.links.values().find(|l| &l.from == r || &l.to == r)
+    }
+
+    pub fn connect(&mut self, from: PortRef, to: PortRef) -> Result<LinkId, SimError> {
+        let fp = self.port_def(&from)?.clone();
+        let tp = self.port_def(&to)?.clone();
+        if fp.dir != Dir::Out || tp.dir != Dir::In {
+            return Err(SimError::refused("connect an output port to an input port"));
+        }
+        if fp.kind != tp.kind {
+            return Err(SimError::refused(format!("can't join a {:?} port to a {:?} port", fp.kind, tp.kind)));
+        }
+        if fp.kind == LinkKind::Cable && fp.volts != tp.volts {
+            return Err(SimError::refused(format!(
+                "voltage mismatch: {} V to {} V (use a converter)",
+                fp.volts.unwrap_or(0),
+                tp.volts.unwrap_or(0)
+            )));
+        }
+        if !fp.accepts.is_empty() && !tp.accepts.is_empty() && !fp.accepts.iter().any(|m| tp.accepts.contains(m)) {
+            return Err(SimError::refused(format!(
+                "{} carries {} but {} takes {}",
+                from.port,
+                fp.accepts.join("/"),
+                to.port,
+                tp.accepts.join("/")
+            )));
+        }
+        if fp.kind != LinkKind::Data && self.link_at(&from).is_some() {
+            return Err(SimError::refused(format!("{}.{} is already connected", from.node, from.port)));
+        }
+        if self.link_at(&to).is_some() {
+            return Err(SimError::refused(format!("{}.{} is already connected", to.node, to.port)));
+        }
+        if fp.kind == LinkKind::Cable && self.converter_cycle_with(&from, &to) {
+            return Err(SimError::refused("that cable would make a converter loop"));
+        }
+        let id = LinkId(self.next_link);
+        self.next_link += 1;
+        self.links.insert(id, Link { id, kind: fp.kind, from, to, path: vec![], length: 0.0 });
+        self.reroute(id);
+        Ok(id)
+    }
+
+    /// Position of a port: ports spread evenly along their side.
+    pub fn port_pos(&self, r: &PortRef) -> (f64, f64) {
+        let n = &self.nodes[&r.node];
+        port_pos_in(self.catalog.get(&n.kind).unwrap(), n.x, n.y, &r.port)
+    }
+
+    fn reroute(&mut self, id: LinkId) {
+        let l = &self.links[&id];
+        let (p0, p1) = (self.port_pos(&l.from), self.port_pos(&l.to));
+        let s0 = self.port_def(&l.from).unwrap().side;
+        let s1 = self.port_def(&l.to).unwrap().side;
+        let path = route(p0, s0, p1, s1);
+        let length = path_length(&path);
+        let l = self.links.get_mut(&id).unwrap();
+        l.path = path;
+        l.length = length;
+    }
+
+    /// Cable nets, optionally as if one more cable existed.
+    pub fn cable_nets_with(&self, extra: Option<(&PortRef, &PortRef)>) -> CableNets {
+        let mut terms: Vec<(NodeId, String)> = vec![];
+        for n in self.nodes.values() {
+            for p in &self.catalog.get(&n.kind).unwrap().ports {
+                if p.kind == LinkKind::Cable {
+                    terms.push((n.id, p.id.clone()));
+                }
+            }
+        }
+        terms.sort();
+        let idx: BTreeMap<(NodeId, String), usize> = terms.iter().cloned().enumerate().map(|(i, t)| (t, i)).collect();
+        let mut parent: Vec<usize> = (0..terms.len()).collect();
+        fn find(p: &mut Vec<usize>, i: usize) -> usize {
+            let mut r = i;
+            while p[r] != r {
+                r = p[r];
+            }
+            let mut i = i;
+            while p[i] != r {
+                let nx = p[i];
+                p[i] = r;
+                i = nx;
+            }
+            r
+        }
+        let mut join = |p: &mut Vec<usize>, a: usize, b: usize| {
+            let (ra, rb) = (find(p, a), find(p, b));
+            if ra != rb {
+                let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
+                p[hi] = lo;
+            }
+        };
+        for n in self.nodes.values() {
+            if is_converter(&n.kind) {
+                continue;
+            }
+            let mine: Vec<usize> =
+                terms.iter().enumerate().filter(|(_, t)| t.0 == n.id).map(|(i, _)| i).collect();
+            for w in mine.windows(2) {
+                join(&mut parent, w[0], w[1]);
+            }
+        }
+        let cables = self.links.values().filter(|l| l.kind == LinkKind::Cable).map(|l| (&l.from, &l.to));
+        for (a, b) in cables.chain(extra) {
+            if let (Some(&ia), Some(&ib)) =
+                (idx.get(&(a.node, a.port.clone())), idx.get(&(b.node, b.port.clone())))
+            {
+                join(&mut parent, ia, ib);
+            }
+        }
+        let mut root_to_net: BTreeMap<usize, usize> = BTreeMap::new();
+        let mut net_of = BTreeMap::new();
+        for (i, t) in terms.iter().enumerate() {
+            let r = find(&mut parent, i);
+            let next = root_to_net.len();
+            let net = *root_to_net.entry(r).or_insert(next);
+            net_of.insert(t.clone(), net);
+        }
+        CableNets { count: root_to_net.len(), net_of }
+    }
+
+    pub fn cable_nets(&self) -> CableNets {
+        self.cable_nets_with(None)
+    }
+
+    /// Converter edges (input net → output net) for a given set of nets.
+    pub fn converter_edges(&self, nets: &CableNets) -> Vec<(NodeId, usize, usize)> {
+        self.nodes
+            .values()
+            .filter(|n| is_converter(&n.kind))
+            .map(|n| (n.id, nets.net_of[&(n.id, "pin".to_string())], nets.net_of[&(n.id, "pout".to_string())]))
+            .collect()
+    }
+
+    fn converter_cycle_with(&self, from: &PortRef, to: &PortRef) -> bool {
+        let nets = self.cable_nets_with(Some((from, to)));
+        let edges = self.converter_edges(&nets);
+        let mut adj: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+        for (_, a, b) in &edges {
+            if a == b {
+                return true;
+            }
+            adj.entry(*a).or_default().insert(*b);
+        }
+        // Depth-first search for a back edge.
+        let mut state = vec![0u8; nets.count]; // 0 new, 1 on stack, 2 done
+        fn dfs(v: usize, adj: &BTreeMap<usize, BTreeSet<usize>>, st: &mut Vec<u8>) -> bool {
+            st[v] = 1;
+            for &w in adj.get(&v).into_iter().flatten() {
+                if st[w] == 1 || (st[w] == 0 && dfs(w, adj, st)) {
+                    return true;
+                }
+            }
+            st[v] = 2;
+            false
+        }
+        (0..nets.count).any(|v| state[v] == 0 && dfs(v, &adj, &mut state))
+    }
+
+    /// Placeholder until the simulation step exists (Task 9).
+    pub fn step(&mut self) {}
+}
+
+pub fn port_pos_in(def: &KindDef, x: f64, y: f64, port: &str) -> (f64, f64) {
+    let p = def.port(port).expect("port exists");
+    let same: Vec<&PortDef> = def.ports.iter().filter(|q| q.side == p.side).collect();
+    let i = same.iter().position(|q| q.id == p.id).unwrap() as f64;
+    let f = (i + 1.0) / (same.len() as f64 + 1.0);
+    match p.side {
+        Side::Left => (x, y + def.h * f),
+        Side::Right => (x + def.w, y + def.h * f),
+        Side::Top => (x + def.w * f, y),
+        Side::Bottom => (x + def.w * f, y + def.h),
+    }
+}
+
+fn stub(p: (f64, f64), s: Side) -> (f64, f64) {
+    match s {
+        Side::Left => (p.0 - STUB, p.1),
+        Side::Right => (p.0 + STUB, p.1),
+        Side::Top => (p.0, p.1 - STUB),
+        Side::Bottom => (p.0, p.1 + STUB),
+    }
+}
+
+/// Orthogonal route: port → stub → corner → stub → port, as flat x,y pairs.
+pub fn route(p0: (f64, f64), s0: Side, p1: (f64, f64), s1: Side) -> Vec<f64> {
+    let (a, b) = (stub(p0, s0), stub(p1, s1));
+    let corner = match s0 {
+        Side::Left | Side::Right => (a.0, b.1),
+        Side::Top | Side::Bottom => (b.0, a.1),
+    };
+    [p0, a, corner, b, p1].iter().flat_map(|p| [p.0, p.1]).collect()
+}
+
+pub fn path_length(path: &[f64]) -> f64 {
+    path.chunks(2)
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|w| ((w[1][0] - w[0][0]).powi(2) + (w[1][1] - w[0][1]).powi(2)).sqrt())
+        .sum()
+}
