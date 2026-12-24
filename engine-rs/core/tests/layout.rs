@@ -148,3 +148,16 @@ fn set_knob_clamps_and_snaps() {
     assert_eq!(w.nodes[&p].knobs["speed"], 1.0);
     assert_eq!(w.set_knob(p, "warp", 1.0).unwrap_err().code, ErrorCode::NotFound);
 }
+
+/// Shared with the app's geometry test (v3/fixtures/ports.json).
+#[test]
+fn port_positions_match_fixture() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/ports.json")).unwrap();
+    let cases: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
+    let cat = Catalog::builtin();
+    for c in cases {
+        let def = cat.get(c["kind"].as_str().unwrap()).unwrap();
+        let (x, y) = sg_core::world::port_pos_in(def, c["x"].as_f64().unwrap(), c["y"].as_f64().unwrap(), c["port"].as_str().unwrap());
+        assert_eq!((x, y), (c["expect"][0].as_f64().unwrap(), c["expect"][1].as_f64().unwrap()), "{c}");
+    }
+}

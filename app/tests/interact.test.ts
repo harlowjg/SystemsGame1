@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import { initialUi, reduce, type Ctx, type UiState } from '../src/renderer/src/canvas/interact'
+import { catalog, layout } from './fixtures/world'
+
+const ctx: Ctx = { layout, catalog }
+
+function run(evs: Parameters<typeof reduce>[1][], start: UiState = initialUi()) {
+  let s = start
+  const cmds: Record<string, unknown>[] = []
+  for (const e of evs) {
+    const r = reduce(s, e, ctx)
+    s = r.state
+    cmds.push(...r.cmds)
+  }
+  return { s, cmds }
+}
+
+describe('interact', () => {
+  it('drag_out_to_in_emits_connect', () => {
+    const { cmds } = run([
+      { type: 'down', x: 230, y: 95, button: 0 },
+      { type: 'move', x: 330, y: 105, button: 0 },
+      { type: 'up', x: 400, y: 110, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'connect', from: { node: 'n1', port: 'out' }, to: { node: 'n2', port: 'in' } }])
+  })
+
+  it('drag_in_to_in_emits_nothing', () => {
+    const { cmds } = run([
+      { type: 'down', x: 100, y: 110, button: 0 },
+      { type: 'up', x: 400, y: 110, button: 0 }
+    ])
+    expect(cmds).toEqual([])
+  })
+
+  it('drop_controller_on_machine_emits_clip', () => {
+    const { cmds } = run([{ type: 'drop', x: 150, y: 60, button: 0, palette: { module: 'line-controller' } }])
+    expect(cmds).toEqual([{ cmd: 'clip', node: 'n1', module: 'line-controller' }])
+  })
+
+  it('drop_kind_emits_place_in_world_coords', () => {
+    const start = { ...initialUi(), camera: { x: 50, y: 10, zoom: 2 } }
+    const { cmds } = run([{ type: 'drop', x: 250, y: 210, button: 0, palette: { kind: 'solar' } }], start)
+    expect(cmds).toEqual([{ cmd: 'place', kind: 'solar', x: 100, y: 100 }])
+  })
+
+  it('drag_node_emits_move', () => {
+    const { cmds, s } = run([
+      { type: 'down', x: 150, y: 60, button: 0 },
+      { type: 'move', x: 170, y: 80, button: 0 },
+      { type: 'up', x: 170, y: 80, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'move', node: 'n1', x: 120, y: 70 }])
+    expect(s.selection).toEqual({ node: 'n1' })
+  })
+
+  it('click_empty_clears_selection', () => {
+    const start = { ...initialUi(), selection: { node: 'n1' } }
+    const { s } = run([
+      { type: 'down', x: 5, y: 500, button: 0 },
+      { type: 'up', x: 5, y: 500, button: 0 }
+    ], start)
+    expect(s.selection).toEqual({})
+  })
+
+  it('delete_removes_selected', () => {
+    const start = { ...initialUi(), selection: { node: 'n2' } }
+    expect(run([{ type: 'key', x: 0, y: 0, button: 0, key: 'Delete' }], start).cmds).toEqual([{ cmd: 'remove', node: 'n2' }])
+    const s2 = { ...initialUi(), selection: { link: 'l1' } }
+    expect(run([{ type: 'key', x: 0, y: 0, button: 0, key: 'Delete' }], s2).cmds).toEqual([{ cmd: 'disconnect', link: 'l1' }])
+  })
+})
+
+describe('fit', () => {
+  it('fit_key_frames_all_nodes', () => {
+    const r = reduce(initialUi(), { type: 'key', x: 0, y: 0, button: 0, key: 'f' }, { ...ctx, viewport: { w: 300, h: 200 } })
+    const c = r.state.camera
+    // Content spans x 100..530, y 50..140; every corner must land inside the viewport.
+    for (const [x, y] of [[100, 50], [530, 140]]) {
+      const sx = x * c.zoom + c.x
+      const sy = y * c.zoom + c.y
+      expect(sx).toBeGreaterThanOrEqual(0)
+      expect(sx).toBeLessThanOrEqual(300)
+      expect(sy).toBeGreaterThanOrEqual(0)
+      expect(sy).toBeLessThanOrEqual(200)
+    }
+    expect(r.cmds).toEqual([])
+  })
+})

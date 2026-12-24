@@ -17,7 +17,8 @@ const api = {
   restart: (): Promise<void> => ipcRenderer.invoke('sg:restart'),
   autosavePath: (): Promise<string> => ipcRenderer.invoke('sg:autosave-path'),
   chooseSave: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-save'),
-  chooseLoad: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-load')
+  chooseLoad: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-load'),
+  ready: (): void => ipcRenderer.send('sg:ready')
 }
 
 export type SgApi = typeof api

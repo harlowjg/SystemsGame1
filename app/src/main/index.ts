@@ -1,9 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { ScriptRunner } from './devScript'
 import { EngineHandle, enginePath, startEngine } from './engine'
 
 let win: BrowserWindow | null = null
 let engine: EngineHandle | null = null
+let runner: ScriptRunner | null = null
 const smoke = !!process.env.SG_SMOKE
 
 function launchEngine(): void {
@@ -11,6 +14,7 @@ function launchEngine(): void {
   engine = startEngine(
     exe,
     (line) => {
+      runner?.onLine(line)
       if (smoke && line.includes('"main-ping"')) {
         console.log('SMOKE', line)
         app.quit()
@@ -26,6 +30,7 @@ function launchEngine(): void {
       win?.webContents.send('sg:engine-exit', { code, stderrTail: tail, exe })
     }
   )
+  runner = new ScriptRunner((o) => engine?.send(o))
   engine.send({ cmd: 'ping', id: 'main-ping' })
 }
 
@@ -33,7 +38,7 @@ function createWindow(): void {
   win = new BrowserWindow({
     width: 1440,
     height: 900,
-    show: !smoke,
+    show: !smoke && !process.env.SG_SHOT,
     backgroundColor: '#14151f',
     title: 'SystemsGame',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
@@ -43,6 +48,21 @@ function createWindow(): void {
 }
 
 ipcMain.on('sg:send', (_e, obj: object) => engine?.send(obj))
+ipcMain.on('sg:ready', async () => {
+  if (process.env.SG_SCRIPT && runner) {
+    await runner.run(process.env.SG_SCRIPT)
+    engine?.send({ cmd: 'speed', value: Number(process.env.SG_SPEED ?? 20) })
+  }
+  const shot = process.env.SG_SHOT
+  if (shot && win) {
+    setTimeout(async () => {
+      const img = await win!.webContents.capturePage()
+      writeFileSync(shot, img.toPNG())
+      console.log('SHOT', shot)
+      app.quit()
+    }, Number(process.env.SG_SHOT_DELAY ?? 4000))
+  }
+})
 ipcMain.handle('sg:restart', () => {
   engine?.stop()
   launchEngine()

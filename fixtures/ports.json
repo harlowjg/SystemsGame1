@@ -1,0 +1,8 @@
+[
+  { "kind": "press", "x": 100, "y": 50, "port": "pin", "expect": [100, 80] },
+  { "kind": "press", "x": 100, "y": 50, "port": "in", "expect": [100, 110] },
+  { "kind": "press", "x": 100, "y": 50, "port": "out", "expect": [230, 95] },
+  { "kind": "press", "x": 100, "y": 50, "port": "run", "expect": [165, 50] },
+  { "kind": "press", "x": 100, "y": 50, "port": "d", "expect": [165, 140] },
+  { "kind": "solar", "x": 0, "y": 0, "port": "pout", "expect": [120, 40] }
+]

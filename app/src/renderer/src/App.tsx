@@ -1,16 +1,27 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
-import { EngineClient } from './protocol'
+import { useEffect, useRef, useState } from 'react'
+import { FactoryCanvas } from './canvas/FactoryCanvas'
+import { initialUi, type UiState } from './canvas/interact'
+import { connect, say } from './engineClient'
+import { Palette } from './panels/Palette'
+import { useStore } from './store'
 
 export function App(): React.JSX.Element {
-  const [status, setStatus] = useState('connecting…')
+  const s = useStore()
+  const ui = useRef<UiState>({ ...initialUi(), camera: { x: 40, y: 40, zoom: 1 } })
+  const [uiState, setUi] = useState<UiState>(ui.current)
   useEffect(() => {
-    const client = new EngineClient((o) => window.sg.send(o))
-    window.sg.onLine((l) => client.handle(l))
-    client.ping().then(
-      (p) => setStatus(`engine ${p.version ?? ''} (protocol ${p.protocol})`),
-      (e) => setStatus(String(e))
-    )
+    connect().catch((e) => say(String(e)))
   }, [])
-  return <div style={{ padding: 16 }}>SystemsGame — {status}</div>
+  const msg = s.message && performance.now() - s.message.at < 5000 ? s.message.text : null
+  return (
+    <div className="app">
+      {s.catalog ? <Palette catalog={s.catalog} /> : <div className="palette">Connecting…</div>}
+      <main className="stage">
+        <FactoryCanvas ui={ui} setUi={setUi} />
+        {msg && <div className="toast">{msg}</div>}
+      </main>
+      <aside className="side" data-selected={uiState.selection.node ?? uiState.selection.link ?? ''} />
+    </div>
+  )
 }

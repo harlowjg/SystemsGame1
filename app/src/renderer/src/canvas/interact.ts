@@ -1,0 +1,159 @@
+// Pure pointer/keyboard reducer: UI state + event → new state + engine commands.
+import type { Catalog, Layout } from '../protocol'
+import { hitLink, hitNode, hitPort, kindOf, type PortHit, type Pt } from './geometry'
+
+export interface Camera {
+  x: number
+  y: number
+  zoom: number
+}
+
+export interface Selection {
+  node?: string
+  link?: string
+}
+
+export type Drag =
+  | { kind: 'none' }
+  | { kind: 'node'; node: string; offset: Pt; at: Pt; moved: boolean }
+  | { kind: 'wire'; from: PortHit; at: Pt }
+  | { kind: 'pan'; last: Pt; moved: boolean }
+
+export interface UiState {
+  camera: Camera
+  selection: Selection
+  drag: Drag
+  hover: Pt
+}
+
+export interface PointerEv {
+  type: 'down' | 'move' | 'up' | 'wheel' | 'key' | 'drop'
+  x: number
+  y: number
+  button: number
+  key?: string
+  deltaY?: number
+  palette?: { kind?: string; module?: string }
+}
+
+export interface Ctx {
+  layout: Layout
+  catalog: Catalog
+  /** Canvas size in CSS px (needed for fit). */
+  viewport?: { w: number; h: number }
+}
+
+type Cmd = Record<string, unknown>
+
+export function initialUi(): UiState {
+  return { camera: { x: 0, y: 0, zoom: 1 }, selection: {}, drag: { kind: 'none' }, hover: { x: 0, y: 0 } }
+}
+
+export function toWorld(c: Camera, p: Pt): Pt {
+  return { x: (p.x - c.x) / c.zoom, y: (p.y - c.y) / c.zoom }
+}
+
+/** A camera that shows every node with a margin, or null for an empty layout. */
+export function fitCamera(ctx: Ctx, vw: number, vh: number): Camera | null {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const n of ctx.layout.nodes) {
+    const def = kindOf(ctx.catalog, n.kind)
+    if (!def) continue
+    x0 = Math.min(x0, n.x)
+    y0 = Math.min(y0, n.y)
+    x1 = Math.max(x1, n.x + def.w)
+    y1 = Math.max(y1, n.y + def.h)
+  }
+  if (!isFinite(x0)) return null
+  const m = 40
+  const zoom = Math.min(1.5, Math.max(0.25, Math.min((vw - 2 * m) / (x1 - x0), (vh - 2 * m) / (y1 - y0))))
+  return { zoom, x: (vw - (x1 - x0) * zoom) / 2 - x0 * zoom, y: (vh - (y1 - y0) * zoom) / 2 - y0 * zoom }
+}
+
+const MACHINES = new Set(['hematite-source', 'smelter', 'press', 'assembler'])
+
+export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; cmds: Cmd[] } {
+  const w = toWorld(s.camera, ev)
+  const none = { state: s, cmds: [] as Cmd[] }
+  switch (ev.type) {
+    case 'down': {
+      if (ev.button === 1) return { state: { ...s, drag: { kind: 'pan', last: ev, moved: false } }, cmds: [] }
+      const port = hitPort(ctx.layout, ctx.catalog, w)
+      if (port) return { state: { ...s, drag: { kind: 'wire', from: port, at: w } }, cmds: [] }
+      const node = hitNode(ctx.layout, ctx.catalog, w)
+      if (node) {
+        const n = ctx.layout.nodes.find((q) => q.id === node)!
+        return {
+          state: {
+            ...s,
+            selection: { node },
+            drag: { kind: 'node', node, offset: { x: w.x - n.x, y: w.y - n.y }, at: { x: n.x, y: n.y }, moved: false }
+          },
+          cmds: []
+        }
+      }
+      const link = hitLink(ctx.layout, w)
+      if (link) return { state: { ...s, selection: { link } }, cmds: [] }
+      return { state: { ...s, selection: {}, drag: { kind: 'pan', last: ev, moved: false } }, cmds: [] }
+    }
+    case 'move': {
+      const d = s.drag
+      const hover = w
+      if (d.kind === 'node') {
+        const at = { x: Math.round(w.x - d.offset.x), y: Math.round(w.y - d.offset.y) }
+        return { state: { ...s, hover, drag: { ...d, at, moved: true } }, cmds: [] }
+      }
+      if (d.kind === 'wire') return { state: { ...s, hover, drag: { ...d, at: w } }, cmds: [] }
+      if (d.kind === 'pan') {
+        const cam = { ...s.camera, x: s.camera.x + ev.x - d.last.x, y: s.camera.y + ev.y - d.last.y }
+        return { state: { ...s, hover, camera: cam, drag: { ...d, last: ev, moved: true } }, cmds: [] }
+      }
+      return { state: { ...s, hover }, cmds: [] }
+    }
+    case 'up': {
+      const d = s.drag
+      const state = { ...s, drag: { kind: 'none' } as Drag }
+      if (d.kind === 'node' && d.moved) return { state, cmds: [{ cmd: 'move', node: d.node, x: d.at.x, y: d.at.y }] }
+      if (d.kind === 'wire') {
+        const to = hitPort(ctx.layout, ctx.catalog, w)
+        if (!to || to.node === d.from.node && to.port === d.from.port) return { state, cmds: [] }
+        const a = d.from
+        if (a.def.kind !== to.def.kind || a.def.dir === to.def.dir) return { state, cmds: [] }
+        const [out, inp] = a.def.dir === 'out' ? [a, to] : [to, a]
+        return {
+          state,
+          cmds: [{ cmd: 'connect', from: { node: out.node, port: out.port }, to: { node: inp.node, port: inp.port } }]
+        }
+      }
+      return { state, cmds: [] }
+    }
+    case 'wheel': {
+      const z = Math.min(3, Math.max(0.25, s.camera.zoom * (ev.deltaY && ev.deltaY > 0 ? 0.9 : 1.1)))
+      // Keep the world point under the cursor fixed.
+      const cam = { zoom: z, x: ev.x - w.x * z, y: ev.y - w.y * z }
+      return { state: { ...s, camera: cam }, cmds: [] }
+    }
+    case 'key': {
+      if ((ev.key === 'f' || ev.key === 'F') && ctx.viewport) {
+        const cam = fitCamera(ctx, ctx.viewport.w, ctx.viewport.h)
+        return cam ? { state: { ...s, camera: cam }, cmds: [] } : none
+      }
+      if (ev.key !== 'Delete' && ev.key !== 'Backspace') return none
+      if (s.selection.node) return { state: { ...s, selection: {} }, cmds: [{ cmd: 'remove', node: s.selection.node }] }
+      if (s.selection.link)
+        return { state: { ...s, selection: {} }, cmds: [{ cmd: 'disconnect', link: s.selection.link }] }
+      return none
+    }
+    case 'drop': {
+      if (ev.palette?.kind) {
+        return { state: s, cmds: [{ cmd: 'place', kind: ev.palette.kind, x: Math.round(w.x), y: Math.round(w.y) }] }
+      }
+      if (ev.palette?.module) {
+        const node = hitNode(ctx.layout, ctx.catalog, w)
+        const n = node ? ctx.layout.nodes.find((q) => q.id === node) : undefined
+        if (n && MACHINES.has(n.kind)) return { state: s, cmds: [{ cmd: 'clip', node: n.id, module: ev.palette.module }] }
+      }
+      return none
+    }
+  }
+}
