@@ -1,19 +1,10 @@
 // Draws the factory from layout + frame. Every number drawn comes from the engine.
-import type { BeltFrame, Catalog, Frame, KindDef, Layout, LayoutLink, LinkKind, MState, NodeFrame } from '../protocol'
-import { kindOf, pointAlong, portPos, type Pt } from './geometry'
+import { fixed, unitOf } from '../panels/format'
+import type { BeltFrame, Catalog, Frame, KindDef, Layout, LayoutLink, NodeFrame } from '../protocol'
+import { hitLink, kindOf, pointAlong, portPos, type Pt } from './geometry'
 import type { UiState } from './interact'
+import { bandDash, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
 
-export const WIRE: Record<LinkKind, string> = { cable: '#facc15', pipe: '#3b82f6', belt: '#9ca3af', data: '#a78bfa' }
-export const STATE: Record<MState, string> = {
-  running: '#4ade80',
-  starved: '#facc15',
-  blocked: '#f97316',
-  'low-power': '#fb7185',
-  off: '#6b7280',
-  held: '#60a5fa',
-  broken: '#ef4444'
-}
-const ITEM: Record<string, string> = { plate: '#cbd5e1', frame: '#43a047' }
 const SPACING = 24
 const BELT_PX_PER_REAL_S = 60
 
@@ -26,9 +17,10 @@ export interface DrawInput {
   now: number
 }
 
-function fmt(v: number): string {
-  const a = Math.abs(v)
-  return a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2)
+/** A readout with the unit's fixed decimals (other units: two decimals). */
+function readoutText(v: number, unit: string): string {
+  const u = unitOf(unit)
+  return u ? fixed(v, u) : `${v.toFixed(2)} ${unit}`.trimEnd()
 }
 
 function polyline(ctx: CanvasRenderingContext2D, path: number[]): void {
@@ -48,22 +40,64 @@ export function displayItems(b: BeltFrame, length: number, speed: number, elapse
   return out
 }
 
+/** An insulated cable: outline, base, voltage bands, highlight. */
+function strokeCable(ctx: CanvasRenderingContext2D, path: number[], volts: number | undefined): void {
+  const c = STYLE.cable
+  ctx.lineCap = 'butt'
+  ctx.setLineDash([])
+  ctx.strokeStyle = c.outline
+  ctx.lineWidth = c.width + 2
+  polyline(ctx, path)
+  ctx.stroke()
+  ctx.strokeStyle = c.base
+  ctx.lineWidth = c.width
+  ctx.stroke()
+  const band = bandDash(volts)
+  if (band) {
+    ctx.setLineDash(band.dash)
+    ctx.strokeStyle = band.color
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+  ctx.strokeStyle = c.highlight
+  ctx.lineWidth = 1
+  ctx.stroke()
+}
+
 function drawLink(ctx: CanvasRenderingContext2D, l: LayoutLink, d: DrawInput, selected: boolean): void {
   const f = d.frame
   ctx.save()
   ctx.lineJoin = 'round'
   if (selected) {
-    ctx.strokeStyle = '#ffffff55'
+    ctx.strokeStyle = STYLE.selectedLink
     ctx.lineWidth = 12
     polyline(ctx, l.path)
     ctx.stroke()
   }
-  ctx.strokeStyle = WIRE[l.kind]
-  ctx.lineWidth = l.kind === 'belt' ? 8 : l.kind === 'pipe' ? 4 : 2
-  if (l.kind === 'data') ctx.setLineDash([5, 4])
-  polyline(ctx, l.path)
-  ctx.stroke()
-  ctx.setLineDash([])
+  if (l.kind === 'cable') {
+    strokeCable(ctx, l.path, cableVolts(l, d.layout, d.catalog))
+  } else if (l.kind === 'pipe') {
+    const el = f?.pipes.find((x) => x.id === l.id)?.element
+    ctx.strokeStyle = STYLE.pipe.outline
+    ctx.lineWidth = STYLE.pipe.width + 2
+    polyline(ctx, l.path)
+    ctx.stroke()
+    ctx.strokeStyle = (el && STYLE.pipe.material[el]) || STYLE.pipe.fallback
+    ctx.lineWidth = STYLE.pipe.width
+    ctx.stroke()
+  } else if (l.kind === 'belt') {
+    ctx.strokeStyle = STYLE.belt.color
+    ctx.lineWidth = STYLE.belt.width
+    polyline(ctx, l.path)
+    ctx.stroke()
+  } else {
+    ctx.strokeStyle = STYLE.data.color
+    ctx.lineWidth = STYLE.data.width
+    ctx.setLineDash(STYLE.data.dash)
+    polyline(ctx, l.path)
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
   if (l.kind === 'belt' && f) {
     const b = f.belts.find((x) => x.id === l.id)
     if (b) {
@@ -79,8 +113,8 @@ function drawLink(ctx: CanvasRenderingContext2D, l: LayoutLink, d: DrawInput, se
           pts.push(p.x, p.y)
         }
         if (pts.length >= 4) {
-          ctx.strokeStyle = '#f97316'
-          ctx.shadowColor = '#f97316'
+          ctx.strokeStyle = STYLE.belt.glow
+          ctx.shadowColor = STYLE.belt.glow
           ctx.shadowBlur = 12
           ctx.lineWidth = 10
           polyline(ctx, pts)
@@ -90,9 +124,9 @@ function drawLink(ctx: CanvasRenderingContext2D, l: LayoutLink, d: DrawInput, se
       }
       b.items.forEach(([, ty], i) => {
         const p = pointAlong(l.path, pos[i])
-        ctx.fillStyle = ITEM[ty] ?? '#e5e7eb'
+        ctx.fillStyle = STYLE.item[ty] ?? STYLE.item.other
         ctx.fillRect(p.x - 7, p.y - 7, 14, 14)
-        ctx.strokeStyle = '#111827'
+        ctx.strokeStyle = STYLE.item.outline
         ctx.lineWidth = 1
         ctx.strokeRect(p.x - 7, p.y - 7, 14, 14)
       })
@@ -102,9 +136,9 @@ function drawLink(ctx: CanvasRenderingContext2D, l: LayoutLink, d: DrawInput, se
     const pf = f.pipes.find((x) => x.id === l.id)
     if (pf && pf.rate > 0) {
       const mid = pointAlong(l.path, l.length / 2)
-      ctx.fillStyle = '#93c5fd'
-      ctx.font = '11px system-ui'
-      ctx.fillText(`${fmt(pf.rate)} kg/min ${pf.element}`, mid.x + 6, mid.y - 6)
+      ctx.fillStyle = STYLE.pipe.label
+      ctx.font = FONT_MONO
+      ctx.fillText(`${fixed(pf.rate, 'kg/min')} ${pf.element}`, mid.x + 6, mid.y - 6)
     }
   }
   ctx.restore()
@@ -112,18 +146,18 @@ function drawLink(ctx: CanvasRenderingContext2D, l: LayoutLink, d: DrawInput, se
 
 function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: number, nf: NodeFrame | undefined, selected: boolean, module: boolean): void {
   ctx.save()
-  const border = nf?.state ? STATE[nf.state] : '#4b5563'
-  ctx.fillStyle = '#23263a'
-  ctx.strokeStyle = selected ? '#ffffff' : border
+  const border = nf?.state ? STYLE.state[nf.state] : STYLE.node.border
+  ctx.fillStyle = STYLE.node.fill
+  ctx.strokeStyle = selected ? STYLE.node.selected : border
   ctx.lineWidth = selected ? 3 : 2
   ctx.beginPath()
   ctx.roundRect(x, y, def.w, def.h, 6)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = '#e5e7eb'
+  ctx.fillStyle = STYLE.node.title
   ctx.font = 'bold 12px system-ui'
   ctx.fillText(def.name, x + 8, y + 18, def.w - 16)
-  ctx.font = '11px system-ui'
+  ctx.font = FONT_MONO_SMALL
   let line = y + 34
   if (nf?.state) {
     ctx.fillStyle = border
@@ -131,39 +165,40 @@ function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: num
     line += 14
   }
   if (nf) {
-    ctx.fillStyle = '#cbd5e1'
+    ctx.fillStyle = STYLE.node.text
     for (const r of def.readouts) {
       if (r.id === 'state' || line > y + def.h - 8) continue
       const v = nf.readouts[r.id]
       if (v === undefined) continue
-      ctx.fillText(`${r.label}: ${fmt(v)} ${r.unit}`, x + 8, line, def.w - 16)
+      ctx.fillText(`${r.label}: ${readoutText(v, r.unit)}`, x + 8, line, def.w - 16)
       line += 13
     }
     const showsAmps = def.readouts.some((r) => r.id === 'a')
     if (!showsAmps && nf.a > 0 && line <= y + def.h - 8 && def.ports.some((p) => p.kind === 'cable' && p.dir === 'in')) {
-      ctx.fillText(`${fmt(nf.a)} A`, x + 8, line)
+      ctx.fillText(fixed(nf.a, 'A'), x + 8, line)
     }
     if (nf.venting) {
-      ctx.fillStyle = '#fbbf24'
+      ctx.fillStyle = STYLE.node.venting
       ctx.fillText('venting', x + def.w - 52, y + def.h - 6)
     }
   }
   if (module) {
     const tw = 44
-    ctx.fillStyle = nf?.ctl ? STATE[nf.ctl.status] : '#60a5fa'
+    ctx.fillStyle = nf?.ctl ? STYLE.state[nf.ctl.status] : STYLE.state.held
     ctx.fillRect(x + def.w - tw - 6, y - 10, tw, 12)
-    ctx.fillStyle = '#0f172a'
+    ctx.fillStyle = STYLE.ctlText
     ctx.font = 'bold 9px system-ui'
     ctx.fillText(nf?.ctl?.pull ? 'CTL ■' : 'CTL', x + def.w - tw, y - 1)
   }
   for (const p of def.ports) {
     const at = portPos(def, { x, y }, p.id)
-    ctx.fillStyle = WIRE[p.kind]
+    ctx.fillStyle = STYLE.port.fill[p.kind]
     ctx.beginPath()
-    ctx.arc(at.x, at.y, 5, 0, Math.PI * 2)
+    ctx.arc(at.x, at.y, STYLE.port.r, 0, Math.PI * 2)
     ctx.fill()
-    ctx.strokeStyle = '#0f172a'
-    ctx.lineWidth = 1
+    const band = p.kind === 'cable' ? bandDash(p.volts) : undefined
+    ctx.strokeStyle = band ? band.color : STYLE.port.outline
+    ctx.lineWidth = band ? STYLE.port.ring : 1
     ctx.stroke()
   }
   ctx.restore()
@@ -172,13 +207,13 @@ function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: num
 export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
   const { width, height } = ctx.canvas
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = '#14151f'
+  ctx.fillStyle = STYLE.bg
   ctx.fillRect(0, 0, width, height)
   const cam = d.ui.camera
   const dpr = window.devicePixelRatio || 1
   ctx.setTransform(cam.zoom * dpr, 0, 0, cam.zoom * dpr, cam.x * dpr, cam.y * dpr)
   // Faint grid.
-  ctx.strokeStyle = '#1d2030'
+  ctx.strokeStyle = STYLE.grid
   ctx.lineWidth = 1
   const g = 40
   const x0 = Math.floor(-cam.x / cam.zoom / g) * g
@@ -205,13 +240,39 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
     drawNode(ctx, def, at.x, at.y, nf, d.ui.selection.node === n.id, !!n.module)
   }
   if (drag.kind === 'wire') {
-    ctx.strokeStyle = WIRE[drag.from.def.kind]
-    ctx.lineWidth = 2
-    ctx.setLineDash([6, 4])
-    ctx.beginPath()
-    ctx.moveTo(drag.from.at.x, drag.from.at.y)
-    ctx.lineTo(drag.at.x, drag.at.y)
-    ctx.stroke()
-    ctx.setLineDash([])
+    const seg = [drag.from.at.x, drag.from.at.y, drag.at.x, drag.at.y]
+    if (drag.from.def.kind === 'cable') {
+      strokeCable(ctx, seg, drag.from.def.volts)
+    } else {
+      ctx.strokeStyle = STYLE.port.fill[drag.from.def.kind]
+      ctx.lineWidth = 2
+      ctx.setLineDash([6, 4])
+      polyline(ctx, seg)
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+  } else if (drag.kind === 'none') {
+    const id = hitLink(d.layout, d.ui.hover)
+    const l = id ? d.layout.links.find((q) => q.id === id) : undefined
+    if (l) drawLabel(ctx, linkLabel(l, d.frame, d.layout, d.catalog), d.ui.hover, cam.zoom)
   }
+}
+
+/** A small label box near the cursor, drawn at screen size whatever the zoom. */
+function drawLabel(ctx: CanvasRenderingContext2D, text: string, at: Pt, zoom: number): void {
+  ctx.save()
+  ctx.translate(at.x, at.y)
+  ctx.scale(1 / zoom, 1 / zoom)
+  ctx.font = FONT_MONO
+  const w = ctx.measureText(text).width + 12
+  ctx.fillStyle = STYLE.label.bg
+  ctx.strokeStyle = STYLE.label.border
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.roundRect(14, 10, w, 20, 4)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = STYLE.label.text
+  ctx.fillText(text, 20, 24)
+  ctx.restore()
 }

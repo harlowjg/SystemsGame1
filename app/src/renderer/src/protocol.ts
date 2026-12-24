@@ -82,6 +82,7 @@ export interface NetState {
   w_use: number
   r: number
   batt_pct: number | null
+  r_pct?: number
 }
 export interface NodeFrame {
   id: string
@@ -122,6 +123,8 @@ export interface Frame {
   speed: number
   sun: number
   wind: number
+  sun_pct?: number
+  wind_pct?: number
   nets: NetState[]
   nodes: NodeFrame[]
   belts: BeltFrame[]

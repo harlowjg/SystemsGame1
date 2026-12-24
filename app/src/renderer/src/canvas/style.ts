@@ -1,0 +1,102 @@
+// The one place that decides how things look: colours, widths, band patterns,
+// fonts. A later skeuomorphic pass replaces this module, not the drawing code.
+import { fixed } from '../panels/format'
+import type { Catalog, Frame, Layout, LayoutLink, LinkKind, MState, PortRef } from '../protocol'
+import { kindOf } from './geometry'
+
+export const FONT_MONO = '11px ui-monospace, Consolas, monospace'
+export const FONT_MONO_SMALL = '10px ui-monospace, Consolas, monospace'
+
+type Band = { color: string; count: number }
+
+export const STYLE = {
+  bg: '#14151f',
+  grid: '#1d2030',
+  node: { fill: '#23263a', border: '#4b5563', selected: '#ffffff', title: '#e5e7eb', text: '#cbd5e1', venting: '#fbbf24' },
+  state: {
+    running: '#4ade80',
+    starved: '#facc15',
+    blocked: '#f97316',
+    'low-power': '#fb7185',
+    off: '#6b7280',
+    held: '#60a5fa',
+    broken: '#ef4444'
+  } as Record<MState, string>,
+  ctlText: '#0f172a',
+  item: { plate: '#cbd5e1', frame: '#43a047', other: '#e5e7eb', outline: '#111827' } as Record<string, string>,
+  selectedLink: '#ffffff55',
+  cable: {
+    base: '#facc15',
+    outline: '#3b3410',
+    highlight: '#ffffff66',
+    width: 5,
+    bands: {
+      48: { color: '#dc2626', count: 1 },
+      24: { color: '#16a34a', count: 2 },
+      12: { color: '#2563eb', count: 3 }
+    } as Record<number, Band>
+  },
+  pipe: {
+    width: 5,
+    outline: '#0f172a',
+    material: { hematite: '#b45309', Fe: '#94a3b8', O: '#a5f3fc' } as Record<string, string>,
+    fallback: '#3b82f6',
+    label: '#93c5fd'
+  },
+  belt: { color: '#9ca3af', width: 8, glow: '#f97316' },
+  data: { color: '#a78bfa', width: 2, dash: [5, 4] },
+  port: {
+    fill: { cable: '#facc15', pipe: '#3b82f6', belt: '#9ca3af', data: '#a78bfa' } as Record<LinkKind, string>,
+    outline: '#0f172a',
+    r: 5,
+    ring: 2
+  },
+  label: { bg: '#0f172aee', text: '#e5e7eb', border: '#475569' }
+}
+
+/** The band stripes for a voltage: `count` 4 px stripes 3 px apart, then a 24 px gap. */
+export function bandDash(volts: number | undefined): { color: string; dash: number[] } | undefined {
+  const b = volts === undefined ? undefined : STYLE.cable.bands[volts]
+  if (!b) return undefined
+  const dash: number[] = []
+  for (let i = 0; i < b.count; i++) dash.push(4, i < b.count - 1 ? 3 : 24)
+  return { color: b.color, dash }
+}
+
+function portVolts(ref: PortRef, layout: Layout, catalog: Catalog): number | undefined {
+  const node = layout.nodes.find((n) => n.id === ref.node)
+  const def = node && kindOf(catalog, node.kind)
+  return def?.ports.find((p) => p.id === ref.port)?.volts
+}
+
+/** A cable's voltage, from its ports (both ends match: the engine refuses otherwise). */
+export function cableVolts(link: LayoutLink, layout: Layout, catalog: Catalog): number | undefined {
+  return portVolts(link.from, layout, catalog) ?? portVolts(link.to, layout, catalog)
+}
+
+/**
+ * The hover label for a connection. A cable shows the current the engine reports
+ * for its load end (the `to` part, or the `from` part when the `to` end draws none,
+ * such as a bus bar).
+ */
+export function linkLabel(link: LayoutLink, frame: Frame | undefined, layout: Layout, catalog: Catalog): string {
+  switch (link.kind) {
+    case 'cable': {
+      const v = cableVolts(link, layout, catalog)
+      if (v === undefined) return 'Cable'
+      const amps = (id: string): number => frame?.nodes.find((n) => n.id === id)?.a ?? 0
+      const a = amps(link.to.node) || amps(link.from.node)
+      return a ? `${v} V cable · ${fixed(a, 'A')}` : `${v} V cable`
+    }
+    case 'pipe': {
+      const p = frame?.pipes.find((q) => q.id === link.id)
+      return p && p.element ? `Pipe · ${p.element} · ${fixed(p.rate, 'kg/min')}` : 'Pipe'
+    }
+    case 'belt': {
+      const b = frame?.belts.find((q) => q.id === link.id)
+      return b ? `Belt · ${fixed(b.items.length, 'items')}` : 'Belt'
+    }
+    default:
+      return 'Data'
+  }
+}
