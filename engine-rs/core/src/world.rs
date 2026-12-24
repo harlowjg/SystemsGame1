@@ -42,6 +42,9 @@ pub struct NodeState {
     pub cycle: f64,
     /// Items this machine has made.
     pub made: u64,
+    /// Bulk output so far in kg (ore from a source, Fe from a smelter).
+    #[serde(default)]
+    pub made_kg: f64,
     /// Crate: items received by type.
     pub counts: BTreeMap<String, u64>,
     /// Machines: what the panel shows, durability 0..1, and whether a controller holds it.
@@ -100,6 +103,9 @@ pub struct World {
     /// Balance overrides laid over the built-in catalog (saved).
     #[serde(default)]
     pub tuning: crate::tuning::Tuning,
+    /// Rolling samples for balancing (not saved).
+    #[serde(skip)]
+    pub history: crate::history::History,
     /// Last tick's power networks (recomputed every tick, not saved).
     #[serde(skip)]
     pub nets: Vec<crate::power::NetState>,
@@ -125,7 +131,7 @@ impl World {
     }
 
     pub fn with_catalog(seed: u64, catalog: Catalog) -> World {
-        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default(), goals: vec![], tuning: crate::tuning::Tuning::default(), nets: vec![] }
+        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default(), goals: vec![], tuning: crate::tuning::Tuning::default(), history: Default::default(), nets: vec![] }
     }
 
     /// Replace the balance overrides: rebuild the catalog from the built-in

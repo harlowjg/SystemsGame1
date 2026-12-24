@@ -37,6 +37,7 @@ At 1× speed, 1 real second = 1 game minute and the engine runs 20 ticks per rea
 {"cmd":"unclip","id":"r11","node":"n7"}
 {"cmd":"repair","id":"r12","node":"n7"}
 {"cmd":"speed","value":5}
+{"cmd":"history","id":"h1"}
 {"cmd":"tune","id":"r13","path":"C:/Users/me/balance.toml"}
 {"cmd":"tune","id":"r14","reset":true}
 {"cmd":"tune-dump","id":"r15","path":"C:/Users/me/balance.toml"}
@@ -58,4 +59,5 @@ Knob values are clamped to the knob's range and snapped to its step. `set` with 
 - `frame`:
   `{"type":"frame","seq":9,"t":21780,"day":1,"clock":"06:03","speed":1,"sun":0.01,"wind":0.4,"sun_pct":1,"wind_pct":40,"nets":[{"id":0,"v_nom":48,"v":48,"w_gen":600,"w_use":580,"r":1,"batt_pct":51.2,"r_pct":100}],"nodes":[{"id":"n1","state":"blocked","w":150,"a":3.1,"dur":0.97,"buf_in":20,"buf_out":1,"readouts":{"state":3,"w":150,"dur":97,"buf":20},"knobs":{"power":1,"speed":1,"channel":0},"ctl":{"status":"held","pull":false,"knobs":{"wait_input":0,"hold_full":1}}}],"belts":[{"id":"l1","items":[[96.0,"plate"],[72.0,"plate"]],"blocked":true}],"pipes":[{"id":"l2","rate":4.9,"element":"Fe"}],"goals":[{"id":"frames","label":"Ship frames to the crate","value":12,"target":800,"done":false}]}`
   `sun_pct`, `wind_pct` and `r_pct` are the same values ×100, so the app shows percentages without arithmetic. Networks are solved again after every layout change and after `new`/`load`, so frames carry `nets` even while paused. `state` and `dur` appear only on machines, `ctl` only with a controller, `venting: true` only while a byproduct is discarded. Machine states: `running`, `starved`, `blocked`, `low-power`, `off`, `held`, `broken`. Belt item positions are px from the belt's start, head first. `knobs` holds every knob's current value (catalog knobs plus `channel`), and `ctl.knobs` the controller's, so panels show what the engine holds and never what the app last sent. Added in the slice; protocol stays 1 because fields are only added.
+- `history`: `{"type":"history","id":"h1","every_s":600,"samples":[{"t":22200,"day":1,"clock":"06:10","nets":[{"id":2,"v_nom":48,"w_gen":575.8,"w_use":575.8,"batt_pct":49.3,"r_pct":100}],"goal":3,"goal_per_h":18,"machines":{"n16":{"kind":"press","share":{"running":0.735,"starved":0.215,"held":0.05},"made":13}}}]}`. One sample every 10 game minutes (200 ticks), the last 432 kept (3 game days); net figures are averages over the window, `share` is the fraction of the window in each state (sums to 1), `made` is parts (press, assembler) or kg (source: ore, smelter: Fe) made in the window, `goal_per_h` is the goal's rise per game hour. Only nodes and nets that still exist appear. History is not saved. `systems-cli run … --csv <file>` writes the same samples as CSV.
 - `error`: see Rules.

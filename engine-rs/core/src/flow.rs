@@ -69,6 +69,7 @@ fn source(world: &mut World, id: NodeId, dt: f64) {
     // From the buffer alone: a held machine (f = 0) must still read as blocked.
     n.st.blocked = room <= 1e-12;
     let made = want.min(room.max(0.0));
+    n.st.made_kg += made;
     *n.st.outbuf.entry("out".into()).or_default().entry("hematite".into()).or_default() += made;
 }
 
@@ -96,6 +97,9 @@ fn smelter(world: &mut World, id: NodeId, dt: f64) {
     for ((port, mat, share), &c) in outs.iter().zip(&connected) {
         if c {
             *n.st.outbuf.entry((*port).into()).or_default().entry((*mat).into()).or_default() += used * share * eff;
+        }
+        if *mat == "Fe" {
+            n.st.made_kg += used * share * eff;
         }
     }
 }

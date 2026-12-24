@@ -69,3 +69,18 @@ fn rewired_line_same_numbers() {
     assert!((s["energy_use_wh"].as_f64().unwrap() - 13512.875).abs() < 1e-6, "{s}");
     assert!((s["wear_avg"].as_f64().unwrap() - 0.13).abs() < 1e-6, "{s}");
 }
+
+#[test]
+fn csv_written() {
+    let path = std::env::temp_dir().join(format!("sg-cli-{}.csv", std::process::id()));
+    let out = run_args(&["run", SCRIPT, "--hours", "2", "--json", "--csv", path.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 13, "{text}");
+    assert!(lines[0].starts_with("t,day,clock,goal,goal_per_h"), "{}", lines[0]);
+    let cols = lines[0].split(',').count();
+    for l in &lines[1..] {
+        assert_eq!(l.split(',').count(), cols);
+    }
+}

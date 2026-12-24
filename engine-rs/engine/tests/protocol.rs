@@ -196,3 +196,16 @@ fn paused_changes_show_nets() {
     assert!(!frame["nets"].as_array().unwrap().is_empty(), "{frame}");
     assert_eq!(s.speed, 0);
 }
+
+#[test]
+fn history_reply() {
+    let mut s = Session::default();
+    small_line(&mut s);
+    first(&mut s, json!({"cmd":"speed","id":"f","value":20}));
+    s.advance(30_000);
+    let r = first(&mut s, json!({"cmd":"history","id":"h"}));
+    assert_eq!(r["type"], "history", "{r}");
+    assert_eq!(r["id"], "h");
+    assert_eq!(r["every_s"], 600);
+    assert!(!r["samples"].as_array().unwrap().is_empty());
+}

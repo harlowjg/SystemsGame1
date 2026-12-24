@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod control;
 pub mod error;
 pub mod flow;
+pub mod history;
 pub mod ids;
 pub mod items;
 pub mod machine;

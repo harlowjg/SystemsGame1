@@ -23,5 +23,6 @@ impl World {
         items::move_belts(self, dt);
         machine::update_states_and_wear(self, dt);
         self.update_goals();
+        crate::history::History::record(self);
     }
 }

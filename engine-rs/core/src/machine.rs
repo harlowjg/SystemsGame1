@@ -24,6 +24,19 @@ pub enum MState {
 
 impl MState {
     /// Value a data port carries for this state.
+    /// The state's name as frames spell it.
+    pub fn name(self) -> &'static str {
+        match self {
+            MState::Off => "off",
+            MState::Running => "running",
+            MState::Starved => "starved",
+            MState::Blocked => "blocked",
+            MState::LowPower => "low-power",
+            MState::Held => "held",
+            MState::Broken => "broken",
+        }
+    }
+
     pub fn code(self) -> f64 {
         match self {
             MState::Off => 0.0,

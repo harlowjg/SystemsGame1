@@ -122,6 +122,11 @@ impl Session {
                     "modules":[{"id":MODULE,"name":"Line controller","knobs":controller_knobs()}]
                 })];
             }
+            "history" => {
+                let samples: Vec<_> = self.world.history.samples().iter().collect();
+                let every = sg_core::history::SAMPLE_TICKS as f64 * sg_core::time::GAME_S_PER_TICK;
+                return vec![json!({"type":"history","id":id,"every_s":every as u64,"samples":samples})];
+            }
             "quit" => {
                 self.quit = true;
                 return vec![];
