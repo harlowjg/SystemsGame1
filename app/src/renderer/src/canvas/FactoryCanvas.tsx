@@ -90,7 +90,7 @@ export function FactoryCanvas({ ui, setUi, snap, onToggleSnap }: FactoryCanvasPr
       tabIndex={0}
       onPointerDown={(e) => {
         ref.current?.setPointerCapture(e.pointerId)
-        dispatch({ type: 'down', ...local(e), button: e.button })
+        dispatch({ type: 'down', ...local(e), button: e.button, ctrl: e.ctrlKey })
       }}
       onPointerMove={(e) => dispatch({ type: 'move', ...local(e), button: e.button })}
       onPointerUp={(e) => dispatch({ type: 'up', ...local(e), button: e.button })}

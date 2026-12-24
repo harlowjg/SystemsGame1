@@ -74,11 +74,26 @@ export interface LayoutLink {
   /** User bend points (world px), in order; absent = automatic route. */
   via?: [number, number][]
 }
+/** One end of a set-aside line: plugged into a port, or free at a world point. */
+export type End = { port: PortRef } | { at: [number, number] }
+/** A set-aside line: carries nothing; a plugged end still holds its port. */
+export interface LayoutLoose {
+  id: string
+  kind: LinkKind
+  from: End
+  to: End
+  path: number[]
+  via?: [number, number][]
+  /** Cables: the voltage it last had (for its bands). */
+  volts?: number
+}
 export interface Layout {
   type: 'layout'
   seq: number
   nodes: LayoutNode[]
   links: LayoutLink[]
+  /** Set-aside lines; absent when there are none. */
+  loose?: LayoutLoose[]
 }
 
 export interface NetState {

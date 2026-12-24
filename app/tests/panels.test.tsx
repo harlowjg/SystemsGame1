@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Hud } from '../src/renderer/src/panels/Hud'
 import { NodePanel } from '../src/renderer/src/panels/NodePanel'
+import { LoosePanel } from '../src/renderer/src/panels/LoosePanel'
 import { Palette } from '../src/renderer/src/panels/Palette'
 import { StatusBar } from '../src/renderer/src/panels/StatusBar'
 import { fixed } from '../src/renderer/src/panels/format'
@@ -195,5 +196,18 @@ describe('Palette', () => {
     fireEvent.click(screen.getByText('Power'))
     expect(screen.queryByText('Solar panel')).toBeNull()
     expect(JSON.parse(localStorage.getItem('sg.palette.closed') ?? '[]')).toEqual(['power'])
+  })
+})
+
+describe('LoosePanel', () => {
+  afterEach(cleanup)
+  it('loose_panel_explains_and_disconnects', () => {
+    const send = vi.fn()
+    const line = { id: 'l9', kind: 'belt' as const, from: { port: { node: 'n2', port: 'out' } }, to: { at: [700, 300] as [number, number] }, path: [530, 95, 700, 95] }
+    render(<LoosePanel line={line} items={3} send={send} />)
+    expect(screen.getByText(/set aside/i)).toBeTruthy()
+    expect(screen.getByText('3 items')).toBeTruthy()
+    fireEvent.click(screen.getByText('Disconnect'))
+    expect(send).toHaveBeenCalledWith({ cmd: 'disconnect', link: 'l9' })
   })
 })

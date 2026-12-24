@@ -1,6 +1,6 @@
 // Pure pointer/keyboard reducer: UI state + event → new state + engine commands.
-import type { Catalog, Layout } from '../protocol'
-import { hitLink, hitNode, hitPort, hitVia, kindOf, placeVia, snap, viaInsert, type PortHit, type Pt } from './geometry'
+import type { Catalog, End, Layout, PortRef } from '../protocol'
+import { hitFreeEnd, hitLink, hitLoose, hitNode, hitPort, hitVia, kindOf, lineAtPort, placeVia, snap, viaInsert, type EndName, type PortHit, type Pt } from './geometry'
 
 export interface Camera {
   x: number
@@ -23,6 +23,11 @@ export type Drag =
    * (so it doesn't jump to the cursor); `start` the screen point where the press began.
    */
   | { kind: 'via'; link: string; index: number; at: Pt; grab: Pt; start: Pt; moved: boolean }
+  /**
+   * Carrying end `end` of line `link` (Ctrl+drag from its port, or a set-aside line's free end).
+   * `other` is the line's far end; `origin` the port this end came from (none for a free end).
+   */
+  | { kind: 'replug'; link: string; end: EndName; at: Pt; other: End; origin?: PortRef; moved: boolean }
 
 export interface UiState {
   camera: Camera
@@ -39,6 +44,8 @@ export interface PointerEv {
   key?: string
   deltaY?: number
   palette?: { kind?: string; module?: string }
+  /** Ctrl held (pointer down): pick up the line at a port instead of starting a new one. */
+  ctrl?: boolean
 }
 
 export interface Ctx {
@@ -96,7 +103,18 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
         const drag: Drag = { kind: 'via', link: sel.id, index: vi, at: { x: v[0], y: v[1] }, grab: { x: v[0] - w.x, y: v[1] - w.y }, start: { x: ev.x, y: ev.y }, moved: false }
         return { state: { ...s, drag }, cmds: [] }
       }
+      const free = hitFreeEnd(ctx.layout, w)
+      if (free) {
+        const l = ctx.layout.loose!.find((q) => q.id === free.link)!
+        const drag: Drag = { kind: 'replug', link: l.id, end: free.end, at: w, other: free.end === 'from' ? l.to : l.from, moved: false }
+        return { state: { ...s, selection: { link: l.id }, drag }, cmds: [] }
+      }
       const port = hitPort(ctx.layout, ctx.catalog, w)
+      const held = port && ev.ctrl ? lineAtPort(ctx.layout, port, w) : null
+      if (port && held) {
+        const drag: Drag = { kind: 'replug', link: held.link, end: held.end, at: w, other: held.other, origin: { node: port.node, port: port.port }, moved: false }
+        return { state: { ...s, drag }, cmds: [] }
+      }
       if (port) return { state: { ...s, drag: { kind: 'wire', from: port, at: w } }, cmds: [] }
       const node = hitNode(ctx.layout, ctx.catalog, w)
       if (node) {
@@ -110,7 +128,7 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
           cmds: []
         }
       }
-      const link = hitLink(ctx.layout, w)
+      const link = hitLink(ctx.layout, w) ?? hitLoose(ctx.layout, w)
       if (link) return { state: { ...s, selection: { link } }, cmds: [] }
       return { state: { ...s, selection: {}, drag: { kind: 'pan', last: ev, moved: false } }, cmds: [] }
     }
@@ -122,6 +140,7 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
         return { state: { ...s, hover, drag: { ...d, at, moved: true } }, cmds: [] }
       }
       if (d.kind === 'wire') return { state: { ...s, hover, drag: { ...d, at: w } }, cmds: [] }
+      if (d.kind === 'replug') return { state: { ...s, hover, drag: { ...d, at: w, moved: true } }, cmds: [] }
       if (d.kind === 'via') {
         // A click with a little jitter is not a drag (it may be half of a double-click).
         if (!d.moved && Math.hypot(ev.x - d.start.x, ev.y - d.start.y) < DRAG_START) return { state: { ...s, hover }, cmds: [] }
@@ -145,6 +164,14 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
         if (!d.moved || !l) return { state, cmds: [] }
         const via = (l.via ?? []).map((v, i): [number, number] => (i === d.index ? [d.at.x, d.at.y] : v))
         return { state, cmds: [{ cmd: 'route', link: l.id, via }] }
+      }
+      if (d.kind === 'replug') {
+        if (!d.moved) return { state, cmds: [] }
+        const to = hitPort(ctx.layout, ctx.catalog, w)
+        if (to && d.origin && to.node === d.origin.node && to.port === d.origin.port) return { state, cmds: [] }
+        // A wrong port comes back refused with the reason (a toast) and the line stays as it was.
+        if (to) return { state, cmds: [{ cmd: 'plug', link: d.link, end: d.end, port: { node: to.node, port: to.port } }] }
+        return { state, cmds: [{ cmd: 'unplug', link: d.link, end: d.end, x: snap(w.x, ctx.snap), y: snap(w.y, ctx.snap) }] }
       }
       if (d.kind === 'wire') {
         const to = hitPort(ctx.layout, ctx.catalog, w)
@@ -192,7 +219,10 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
       if (onNode) return { state: { ...s, selection: { node: onNode } }, cmds: [] }
       const id = hitLink(ctx.layout, w)
       const l = id ? ctx.layout.links.find((q) => q.id === id) : undefined
-      if (!l) return none
+      if (!l) {
+        const loose = hitLoose(ctx.layout, w)
+        return loose ? { state: { ...s, selection: { link: loose } }, cmds: [] } : none
+      }
       const { index, point } = viaInsert(l, w, ctx.snap)
       const via = [...(l.via ?? [])]
       via.splice(index, 0, point)

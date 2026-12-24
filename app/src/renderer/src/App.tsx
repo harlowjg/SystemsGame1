@@ -6,6 +6,7 @@ import { initialUi, type UiState } from './canvas/interact'
 import { applyBalance, applyBalanceAtStart, editBalance, newWorld, refreshCatalog, resetBalance, type NewKind } from './balance'
 import { client, command, connect, say } from './engineClient'
 import { Hud, type BalanceAction } from './panels/Hud'
+import { LoosePanel } from './panels/LoosePanel'
 import { NodePanel } from './panels/NodePanel'
 import { Palette } from './panels/Palette'
 import { StatsPanel } from './panels/StatsPanel'
@@ -106,6 +107,7 @@ export function App(): React.JSX.Element {
   const def = node && s.catalog ? kindOf(s.catalog, node.kind) : undefined
   const nf = node ? s.frame?.nodes.find((n) => n.id === node.id) : undefined
   const link = sel.link ? s.layout.links.find((l) => l.id === sel.link) : undefined
+  const loose = sel.link && !link ? s.layout.loose?.find((l) => l.id === sel.link) : undefined
   const msg = s.message && performance.now() - s.message.at < 5000 ? s.message.text : null
 
   return (
@@ -147,6 +149,12 @@ export function App(): React.JSX.Element {
             )}
             <button onClick={() => void command({ cmd: 'disconnect', link: link.id })}>Disconnect</button>
           </div>
+        ) : loose ? (
+          <LoosePanel
+            line={loose}
+            items={loose.kind === 'belt' ? s.frame?.belts.find((b) => b.id === loose.id)?.items.length : undefined}
+            send={(c) => void command(c)}
+          />
         ) : (
           <div className="dim">Select a part to see its panel.{s.engineVersion && <div>Engine {s.engineVersion}</div>}</div>
         )}

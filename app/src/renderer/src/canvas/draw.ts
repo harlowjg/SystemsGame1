@@ -1,7 +1,7 @@
 // Draws the factory from layout + frame. Every number drawn comes from the engine.
 import { fixed, readoutText } from '../panels/format'
-import type { BeltFrame, Catalog, Frame, KindDef, Layout, LayoutLink, NodeFrame } from '../protocol'
-import { canAccept, GRID, hitLink, hitPort, kindOf, pointAlong, portLabel, portPos, type PortHit, type Pt } from './geometry'
+import type { BeltFrame, Catalog, End, Frame, KindDef, Layout, LayoutLink, LayoutLoose, LinkKind, NodeFrame } from '../protocol'
+import { canAccept, canPlug, GRID, hitLink, hitPort, kindOf, pointAlong, portLabel, portPos, type PortHit, type Pt } from './geometry'
 import type { UiState } from './interact'
 import { bandDash, bodyColours, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
 
@@ -139,6 +139,79 @@ function drawLink(ctx: CanvasRenderingContext2D, l: LayoutLink, d: DrawInput, se
   ctx.restore()
 }
 
+/** The plain look of a line of `kind` along `path` (no belt items, no labels). */
+function strokeLine(ctx: CanvasRenderingContext2D, kind: LinkKind, path: number[], volts: number | undefined): void {
+  if (kind === 'cable') return strokeCable(ctx, path, volts)
+  ctx.strokeStyle = lineColour(kind, volts)
+  ctx.lineWidth = kind === 'pipe' ? STYLE.pipe.width : kind === 'belt' ? STYLE.belt.width : STYLE.data.width
+  if (kind === 'data') ctx.setLineDash(STYLE.data.dash)
+  polyline(ctx, path)
+  ctx.stroke()
+  ctx.setLineDash([])
+}
+
+function lineColour(kind: LinkKind, volts: number | undefined): string {
+  if (kind === 'cable') return bandDash(volts)?.color ?? STYLE.cable.base
+  return kind === 'pipe' ? STYLE.pipe.fallback : kind === 'belt' ? STYLE.belt.color : STYLE.data.color
+}
+
+/**
+ * A set-aside line: its normal look, its frozen belt items, a dashed red overlay, and a plug at
+ * each free end (lying along the line's last leg).
+ */
+function drawLoose(ctx: CanvasRenderingContext2D, l: LayoutLoose, d: DrawInput, selected: boolean): void {
+  ctx.save()
+  ctx.lineJoin = 'round'
+  if (selected) {
+    ctx.strokeStyle = STYLE.selectedLink
+    ctx.lineWidth = 12
+    polyline(ctx, l.path)
+    ctx.stroke()
+  }
+  strokeLine(ctx, l.kind, l.path, l.volts)
+  const b = l.kind === 'belt' ? d.frame?.belts.find((x) => x.id === l.id) : undefined
+  for (const [pos, ty] of b?.items ?? []) {
+    const p = pointAlong(l.path, pos)
+    ctx.fillStyle = STYLE.item[ty] ?? STYLE.item.other
+    ctx.fillRect(p.x - 7, p.y - 7, 14, 14)
+    ctx.strokeStyle = STYLE.item.outline
+    ctx.lineWidth = 1
+    ctx.strokeRect(p.x - 7, p.y - 7, 14, 14)
+  }
+  ctx.strokeStyle = STYLE.loose.color
+  ctx.lineWidth = STYLE.loose.width
+  ctx.setLineDash(STYLE.loose.dash)
+  polyline(ctx, l.path)
+  ctx.stroke()
+  ctx.setLineDash([])
+  const n = l.path.length
+  const ends: [End, number, number][] = [
+    [l.from, 0, 2],
+    [l.to, n - 2, n - 4]
+  ]
+  for (const [e, i, j] of ends) {
+    if (!('at' in e)) continue
+    const along = Math.abs(l.path[i] - l.path[j]) >= Math.abs(l.path[i + 1] - l.path[j + 1])
+    const [w, h] = along ? [12, 8] : [8, 12]
+    ctx.fillStyle = STYLE.loose.plug
+    ctx.strokeStyle = lineColour(l.kind, l.volts)
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.roundRect(e.at[0] - w / 2, e.at[1] - h / 2, w, h, 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/** Where a line's end is drawn: its port, or its free point. */
+function endPoint(d: DrawInput, e: End): Pt | undefined {
+  if ('at' in e) return { x: e.at[0], y: e.at[1] }
+  const n = d.layout.nodes.find((q) => q.id === e.port.node)
+  const def = n && kindOf(d.catalog, n.kind)
+  return n && def ? portPos(def, n, e.port.port) : undefined
+}
+
 function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: number, nf: NodeFrame | undefined, selected: boolean, module: boolean): void {
   ctx.save()
   const border = nf?.state ? STYLE.state[nf.state] : STYLE.node.border
@@ -252,8 +325,11 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
     ctx.lineTo(x0 + width / cam.zoom + g, gy)
     ctx.stroke()
   }
-  for (const l of d.layout.links) drawLink(ctx, l, d, d.ui.selection.link === l.id)
   const drag = d.ui.drag
+  // A line whose end is being carried is drawn as a preview instead (below).
+  const carried = drag.kind === 'replug' ? drag.link : undefined
+  for (const l of d.layout.links) if (l.id !== carried) drawLink(ctx, l, d, d.ui.selection.link === l.id)
+  for (const l of d.layout.loose ?? []) if (l.id !== carried) drawLoose(ctx, l, d, d.ui.selection.link === l.id)
   for (const n of d.layout.nodes) {
     const def = kindOf(d.catalog, n.kind)
     if (!def) continue
@@ -263,8 +339,20 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
   }
   const selLink = d.ui.selection.link ? d.layout.links.find((q) => q.id === d.ui.selection.link) : undefined
   if (selLink) drawHandles(ctx, selLink, drag.kind === 'via' && drag.link === selLink.id ? drag : undefined, cam.zoom)
-  if (drag.kind === 'wire') {
-    drawTargets(ctx, d, drag.from, cam.zoom)
+  if (drag.kind === 'replug') {
+    drawTargets(ctx, d, drag.origin, (h) => canPlug(d.layout, d.catalog, drag.link, drag.end, h), cam.zoom)
+    const l = d.layout.links.find((q) => q.id === drag.link)
+    const loose = l ? undefined : (d.layout.loose ?? []).find((q) => q.id === drag.link)
+    const from = endPoint(d, drag.other)
+    if (from && (l || loose)) {
+      ctx.save()
+      ctx.lineJoin = 'round'
+      const kind = (l?.kind ?? loose?.kind)!
+      strokeLine(ctx, kind, [from.x, from.y, drag.at.x, drag.at.y], l ? cableVolts(l, d.layout, d.catalog) : loose?.volts)
+      ctx.restore()
+    }
+  } else if (drag.kind === 'wire') {
+    drawTargets(ctx, d, drag.from, (h) => canAccept(drag.from, h, d.layout), cam.zoom)
     const seg = [drag.from.at.x, drag.from.at.y, drag.at.x, drag.at.y]
     if (drag.from.def.kind === 'cable') {
       strokeCable(ctx, seg, drag.from.def.volts)
@@ -288,16 +376,22 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
   }
 }
 
-/** While a wire is dragged: ports that would take it get a bright ring, the rest dim. */
-function drawTargets(ctx: CanvasRenderingContext2D, d: DrawInput, from: PortHit, zoom: number): void {
+/** While a wire or a line's end is dragged: ports that would take it get a bright ring, the rest dim. */
+function drawTargets(
+  ctx: CanvasRenderingContext2D,
+  d: DrawInput,
+  from: { node: string; port: string } | undefined,
+  ok: (h: PortHit) => boolean,
+  zoom: number
+): void {
   for (const n of d.layout.nodes) {
     const def = kindOf(d.catalog, n.kind)
     if (!def) continue
     for (const p of def.ports) {
-      if (n.id === from.node && p.id === from.port) continue
+      if (from && n.id === from.node && p.id === from.port) continue
       const at = portPos(def, n, p.id)
       ctx.beginPath()
-      if (canAccept(from, { node: n.id, port: p.id, def: p, at }, d.layout)) {
+      if (ok({ node: n.id, port: p.id, def: p, at })) {
         ctx.arc(at.x, at.y, 9, 0, Math.PI * 2)
         ctx.strokeStyle = STYLE.hint.ok
         ctx.lineWidth = 3 / Math.max(zoom, 0.5)

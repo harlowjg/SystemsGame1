@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { canAccept, hitLink, hitNode, hitPort, kindOf, portLabel, portPos, type PortHit } from '../src/renderer/src/canvas/geometry'
+import { canAccept, hitFreeEnd, hitLink, hitLoose, hitNode, hitPort, kindOf, portLabel, portPos, type PortHit } from '../src/renderer/src/canvas/geometry'
 import type { Catalog, Layout, PortDef } from '../src/renderer/src/protocol'
 import { catalog, layout } from './fixtures/world'
 
@@ -73,5 +73,21 @@ describe('wiring hints', () => {
     expect(portLabel(h('n1', 'in').def)).toBe('in · Fe pipe in')
     expect(portLabel(h('n1', 'out').def)).toBe('out · plate belt out')
     expect(portLabel(h('n1', 'd').def)).toBe('d · data out')
+  })
+})
+
+describe('set-aside lines', () => {
+  const loose: Layout = {
+    ...layout,
+    loose: [{ id: 'l9', kind: 'belt', from: { port: { node: 'n2', port: 'out' } }, to: { at: [700, 300] }, path: [530, 95, 550, 95, 550, 300, 700, 300] }]
+  }
+  it('hitFreeEnd_finds_free_ends_only', () => {
+    expect(hitFreeEnd(loose, { x: 705, y: 300 })).toEqual({ link: 'l9', end: 'to' })
+    expect(hitFreeEnd(loose, { x: 530, y: 95 })).toBeNull()
+    expect(hitFreeEnd(loose, { x: 720, y: 300 })).toBeNull()
+  })
+  it('hitLoose_finds_the_line_body', () => {
+    expect(hitLoose(loose, { x: 552, y: 200 })).toBe('l9')
+    expect(hitLoose(loose, { x: 600, y: 200 })).toBeNull()
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { initialUi, reduce, type Ctx, type UiState } from '../src/renderer/src/canvas/interact'
-import type { Layout } from '../src/renderer/src/protocol'
+import type { Catalog, Layout } from '../src/renderer/src/protocol'
+import { canPlug, kindOf, portPos } from '../src/renderer/src/canvas/geometry'
 import { catalog, layout } from './fixtures/world'
 
 const ctx: Ctx = { layout, catalog }
@@ -300,5 +301,121 @@ describe('splice', () => {
   })
   it('drop_valve_on_belt_places', () => {
     expect(drop('valve', 300, 110)[0].cmd).toBe('place')
+  })
+})
+
+describe('replug', () => {
+  const extra: Catalog['kinds'] = [
+    {
+      kind: 'battery', name: 'Battery 48 V', w: 120, h: 80, knobs: [], readouts: [], params: {},
+      ports: [
+        { id: 'pin', side: 'left', dir: 'in', kind: 'cable', volts: 48, accepts: [] },
+        { id: 'pout', side: 'right', dir: 'out', kind: 'cable', volts: 48, accepts: [] }
+      ]
+    },
+    {
+      kind: 'conv-12-48', name: 'Converter', w: 120, h: 80, knobs: [], readouts: [], params: {},
+      ports: [{ id: 'pin', side: 'left', dir: 'in', kind: 'cable', volts: 12, accepts: [] }]
+    }
+  ]
+  // n3: a second assembler (in at 700,110); n4: battery (pout at 220,340) cabled to the press's pin
+  // (100,80); n5: a 12 V converter input at (400,340). l9: a belt set aside from n2.out, free at (700,300).
+  const rctx: Ctx = {
+    catalog: { ...catalog, kinds: [...catalog.kinds, ...extra] },
+    layout: {
+      ...layout,
+      nodes: [
+        ...layout.nodes,
+        { id: 'n3', kind: 'assembler', x: 700, y: 50 },
+        { id: 'n4', kind: 'battery', x: 100, y: 300 },
+        { id: 'n5', kind: 'conv-12-48', x: 400, y: 300 }
+      ],
+      links: [
+        ...layout.links,
+        { id: 'l3', kind: 'cable', from: { node: 'n4', port: 'pout' }, to: { node: 'n1', port: 'pin' }, path: [220, 340, 240, 340, 240, 80, 100, 80], length: 400 }
+      ],
+      loose: [{ id: 'l9', kind: 'belt', from: { port: { node: 'n2', port: 'out' } }, to: { at: [700, 300] }, path: [530, 95, 550, 95, 550, 300, 700, 300] }]
+    }
+  }
+  const go = (evs: Parameters<typeof reduce>[1][], c: Ctx = rctx) => {
+    let s = initialUi()
+    const cmds: Record<string, unknown>[] = []
+    for (const e of evs) {
+      const r = reduce(s, e, c)
+      s = r.state
+      cmds.push(...r.cmds)
+    }
+    return { s, cmds }
+  }
+
+  it('ctrl_drag_from_port_picks_up_line', () => {
+    const { s } = go([{ type: 'down', x: 230, y: 95, button: 0, ctrl: true }])
+    expect(s.drag).toMatchObject({ kind: 'replug', link: 'l1', end: 'from', other: { port: { node: 'n2', port: 'in' } } })
+    expect(go([{ type: 'down', x: 230, y: 95, button: 0 }]).s.drag.kind).toBe('wire')
+  })
+  it('drop_on_fitting_port_plugs', () => {
+    const { cmds } = go([
+      { type: 'down', x: 400, y: 110, button: 0, ctrl: true },
+      { type: 'move', x: 600, y: 110, button: 0 },
+      { type: 'up', x: 701, y: 111, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'plug', link: 'l1', end: 'to', port: { node: 'n3', port: 'in' } }])
+  })
+  it('drop_in_empty_space_sets_aside', () => {
+    const { cmds } = go(
+      [
+        { type: 'down', x: 400, y: 110, button: 0, ctrl: true },
+        { type: 'move', x: 500, y: 250, button: 0 },
+        { type: 'up', x: 553, y: 307, button: 0 }
+      ],
+      { ...rctx, snap: true }
+    )
+    expect(cmds).toEqual([{ cmd: 'unplug', link: 'l1', end: 'to', x: 560, y: 300 }])
+  })
+  it('drop_back_on_same_port_does_nothing', () => {
+    const { cmds, s } = go([
+      { type: 'down', x: 400, y: 110, button: 0, ctrl: true },
+      { type: 'move', x: 500, y: 200, button: 0 },
+      { type: 'up', x: 401, y: 111, button: 0 }
+    ])
+    expect(cmds).toEqual([])
+    expect(s.drag.kind).toBe('none')
+  })
+  it('esc_cancels_replug', () => {
+    const { cmds, s } = go([
+      { type: 'down', x: 400, y: 110, button: 0, ctrl: true },
+      { type: 'move', x: 500, y: 200, button: 0 },
+      { type: 'key', x: 0, y: 0, button: 0, key: 'Escape' },
+      { type: 'up', x: 520, y: 220, button: 0 }
+    ])
+    expect(cmds).toEqual([])
+    expect(s.drag.kind).toBe('none')
+  })
+  it('free_end_drags_without_ctrl', () => {
+    expect(go([{ type: 'down', x: 702, y: 301, button: 0 }]).s.drag).toMatchObject({ kind: 'replug', link: 'l9', end: 'to' })
+    const { s, cmds } = go([
+      { type: 'down', x: 550, y: 200, button: 0 },
+      { type: 'up', x: 550, y: 200, button: 0 },
+      { type: 'key', x: 0, y: 0, button: 0, key: 'Delete' }
+    ])
+    expect(cmds).toEqual([{ cmd: 'disconnect', link: 'l9' }])
+    expect(s.selection).toEqual({})
+  })
+  it('targets_judged_against_other_end', () => {
+    const hit = (node: string, port: string) => {
+      const n = rctx.layout.nodes.find((q) => q.id === node)!
+      const def = kindOf(rctx.catalog, n.kind)!
+      return { node, port, def: def.ports.find((p) => p.id === port)!, at: portPos(def, n, port) }
+    }
+    expect(canPlug(rctx.layout, rctx.catalog, 'l3', 'to', hit('n2', 'pin'))).toBe(true)
+    expect(canPlug(rctx.layout, rctx.catalog, 'l3', 'to', hit('n5', 'pin'))).toBe(false)
+    // Its own port is free to take it back; the far end's own port is not a target.
+    expect(canPlug(rctx.layout, rctx.catalog, 'l3', 'to', hit('n1', 'pin'))).toBe(true)
+    expect(canPlug(rctx.layout, rctx.catalog, 'l3', 'to', hit('n4', 'pout'))).toBe(false)
+    // Carrying l9's plugged end, its other end is free: any free port of the line's kind.
+    expect(canPlug(rctx.layout, rctx.catalog, 'l9', 'from', hit('n3', 'in'))).toBe(true)
+    expect(canPlug(rctx.layout, rctx.catalog, 'l9', 'from', hit('n3', 'pin'))).toBe(false)
+    // With the plugged end as the other end, the material must match (frames, not plates).
+    expect(canPlug(rctx.layout, rctx.catalog, 'l9', 'to', hit('n3', 'in'))).toBe(false)
   })
 })

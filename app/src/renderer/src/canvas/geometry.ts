@@ -1,5 +1,5 @@
 // Port positions (same rule as engine core `port_pos_in`) and hit tests, in world coordinates.
-import type { Catalog, KindDef, Layout, LayoutLink, PortDef } from '../protocol'
+import type { Catalog, End, KindDef, Layout, LayoutLink, PortDef, PortRef } from '../protocol'
 
 export interface Pt {
   x: number
@@ -73,15 +73,66 @@ function segDist(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
+function pathDist(path: number[], p: Pt): number {
+  let best = Infinity
+  for (let i = 0; i + 3 < path.length; i += 2) {
+    best = Math.min(best, segDist(p, { x: path[i], y: path[i + 1] }, { x: path[i + 2], y: path[i + 3] }))
+  }
+  return best
+}
+
 export function hitLink(layout: Layout, p: Pt): string | null {
-  for (const l of layout.links) {
-    for (let i = 0; i + 3 < l.path.length; i += 2) {
-      const a = { x: l.path[i], y: l.path[i + 1] }
-      const b = { x: l.path[i + 2], y: l.path[i + 3] }
-      if (segDist(p, a, b) <= LINK_HIT) return l.id
+  return layout.links.find((l) => pathDist(l.path, p) <= LINK_HIT)?.id ?? null
+}
+
+/** The set-aside line under p, or null. */
+export function hitLoose(layout: Layout, p: Pt): string | null {
+  return (layout.loose ?? []).find((l) => pathDist(l.path, p) <= LINK_HIT)?.id ?? null
+}
+
+export type EndName = 'from' | 'to'
+
+/** A set-aside line's free end within PORT_HIT of p (plugged ends are ports, not ends). */
+export function hitFreeEnd(layout: Layout, p: Pt): { link: string; end: EndName } | null {
+  for (const l of layout.loose ?? []) {
+    for (const end of ['from', 'to'] as const) {
+      const e = l[end]
+      if ('at' in e && Math.hypot(e.at[0] - p.x, e.at[1] - p.y) <= PORT_HIT) return { link: l.id, end }
     }
   }
   return null
+}
+
+const samePort = (a: PortRef, b: { node: string; port: string }): boolean => a.node === b.node && a.port === b.port
+
+/**
+ * The line plugged into `port` (normal or set aside) and which of its ends sits there. On a data
+ * output with several lines, the one whose path passes nearest p.
+ */
+export function lineAtPort(layout: Layout, port: PortHit, p: Pt): { link: string; end: EndName; other: End } | null {
+  let best: { link: string; end: EndName; other: End } | null = null
+  let bestD = Infinity
+  const consider = (id: string, from: End, to: End, path: number[]): void => {
+    for (const [end, here, other] of [['from', from, to], ['to', to, from]] as const) {
+      if (!('port' in here) || !samePort(here.port, port)) continue
+      const d = pathDist(path.slice(2, -2).length >= 4 ? path.slice(2, -2) : path, p)
+      if (d < bestD) {
+        bestD = d
+        best = { link: id, end, other }
+      }
+    }
+  }
+  for (const l of layout.links) consider(l.id, { port: l.from }, { port: l.to }, l.path)
+  for (const l of layout.loose ?? []) consider(l.id, l.from, l.to, l.path)
+  return best
+}
+
+/** Whether a port already holds a line (normal, or a set-aside line's plugged end), ignoring line `ignore`. */
+export function portTaken(layout: Layout, h: { node: string; port: string }, ignore?: string): boolean {
+  return (
+    layout.links.some((l) => l.id !== ignore && (samePort(l.from, h) || samePort(l.to, h))) ||
+    (layout.loose ?? []).some((l) => l.id !== ignore && [l.from, l.to].some((e) => 'port' in e && samePort(e.port, h)))
+  )
 }
 
 /** The point `dist` px along a flat x,y polyline. */
@@ -170,17 +221,35 @@ export function viaInsert(link: LayoutLink, p: Pt, snapOn?: boolean): { index: n
  * one output and one input, same kind, same volts for cables, a shared material, and one link
  * per port except data outputs. The converter-loop rule is left to the engine.
  */
-export function canAccept(a: PortHit, b: PortHit, layout: Layout): boolean {
+export function canAccept(a: PortHit, b: PortHit, layout: Layout, ignore?: string): boolean {
   if (a.node === b.node && a.port === b.port) return false
   if (a.def.dir === b.def.dir) return false
   const [out, inp] = a.def.dir === 'out' ? [a, b] : [b, a]
   if (out.def.kind !== inp.def.kind) return false
   if (out.def.kind === 'cable' && out.def.volts !== inp.def.volts) return false
   if (out.def.accepts.length && inp.def.accepts.length && !out.def.accepts.some((m) => inp.def.accepts.includes(m))) return false
-  const linked = (h: PortHit): boolean =>
-    layout.links.some((l) => (l.from.node === h.node && l.from.port === h.port) || (l.to.node === h.node && l.to.port === h.port))
-  if (out.def.kind !== 'data' && linked(out)) return false
-  return !linked(inp)
+  if (out.def.kind !== 'data' && portTaken(layout, out, ignore)) return false
+  return !portTaken(layout, inp, ignore)
+}
+
+/**
+ * Hint while an end of line `link` is carried to `target`: with the other end plugged, the same
+ * test as connect (ignoring this line's own ports); with it free, any free port of the line's kind.
+ */
+export function canPlug(layout: Layout, catalog: Catalog, link: string, end: EndName, target: PortHit): boolean {
+  const l = layout.links.find((q) => q.id === link)
+  const loose = l ? undefined : (layout.loose ?? []).find((q) => q.id === link)
+  const kind = l?.kind ?? loose?.kind
+  if (!kind || target.def.kind !== kind) return false
+  const other: End | undefined = l ? { port: end === 'from' ? l.to : l.from } : loose && (end === 'from' ? loose.to : loose.from)
+  if (other && 'port' in other) {
+    const n = layout.nodes.find((q) => q.id === other.port.node)
+    const def = n && kindOf(catalog, n.kind)
+    const pd = def?.ports.find((q) => q.id === other.port.port)
+    if (!n || !def || !pd) return false
+    return canAccept({ node: n.id, port: pd.id, def: pd, at: portPos(def, n, pd.id) }, target, layout, link)
+  }
+  return (target.def.kind === 'data' && target.def.dir === 'out') || !portTaken(layout, target, link)
 }
 
 /** Hover text for a port, e.g. "pin · 48 V cable in". */

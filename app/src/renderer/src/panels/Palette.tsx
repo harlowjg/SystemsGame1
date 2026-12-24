@@ -53,7 +53,7 @@ export function Palette({ catalog }: { catalog: Catalog }): React.JSX.Element {
           </div>
         )
       })}
-      <div className="hint">Drag onto the canvas. Drag from a port to a port to connect (ports that fit light up). Double-click a line to bend it. Delete removes, Esc cancels, G snaps to the grid, F fits the view.</div>
+      <div className="hint">Drag onto the canvas. Drag from a port to a port to connect (ports that fit light up). Double-click a line to bend it. Ctrl+drag a plugged line to unplug or move it; drop it on empty floor to set it aside. Delete removes, Esc cancels, G snaps to the grid, F fits the view.</div>
     </div>
   )
 }

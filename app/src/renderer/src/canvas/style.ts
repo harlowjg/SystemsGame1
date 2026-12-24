@@ -17,6 +17,8 @@ export const STYLE = {
   hint: { ok: '#7dffb0', dim: 'rgba(20, 21, 31, 0.7)' },
   /** Bend-point handles on a selected line. */
   handle: { fill: '#f1eee3', stroke: '#1d1d1b' },
+  /** Set-aside lines: a dashed red overlay, and a dark plug at each free end. */
+  loose: { color: '#ff5a47', dash: [8, 6], width: 2, plug: '#1d1d1b' },
   node: { fill: '#23263a', border: '#4b5563', selected: '#ffffff', title: '#e5e7eb', text: '#cbd5e1', venting: '#fbbf24' },
   /** Machine states. Validated (dataviz validate_palette, dark, surface #1b1d2b) in the
    *  stack order STATE_ORDER; "off" is a neutral grey outside the categorical set. */
