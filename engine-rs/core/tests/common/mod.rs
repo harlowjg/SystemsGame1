@@ -20,3 +20,20 @@ pub fn pr(node: NodeId, port: &str) -> PortRef {
 pub fn wire(w: &mut World, a: NodeId, ap: &str, b: NodeId, bp: &str) -> LinkId {
     w.connect(pr(a, ap), pr(b, bp)).unwrap()
 }
+
+/// Mark a node as fully powered without solving the grid (flow/item unit tests).
+pub fn power_on(w: &mut World, id: NodeId) {
+    w.nodes.get_mut(&id).unwrap().st.power_r = 1.0;
+}
+
+pub fn kg(w: &World, id: NodeId, port: &str, mat: &str) -> f64 {
+    w.nodes[&id].st.outbuf.get(port).and_then(|m| m.get(mat)).copied().unwrap_or(0.0)
+}
+
+pub fn set_in(w: &mut World, id: NodeId, port: &str, mat: &str, v: f64) {
+    w.nodes.get_mut(&id).unwrap().st.inbuf.entry(port.into()).or_default().insert(mat.into(), v);
+}
+
+pub fn set_out(w: &mut World, id: NodeId, port: &str, mat: &str, v: f64) {
+    w.nodes.get_mut(&id).unwrap().st.outbuf.entry(port.into()).or_default().insert(mat.into(), v);
+}

@@ -22,6 +22,18 @@ pub struct NodeState {
     pub amps: f64,
     /// Battery energy, Wh.
     pub batt_wh: f64,
+    /// Material waiting at input ports: port → material → kg.
+    pub inbuf: BTreeMap<String, BTreeMap<String, f64>>,
+    /// Material waiting at output ports (a tank's stock is in "out"): port → material → kg.
+    pub outbuf: BTreeMap<String, BTreeMap<String, f64>>,
+    /// An unconnected byproduct output is discarding material.
+    pub venting: bool,
+    /// Running but an output is full.
+    pub blocked: bool,
+    /// Running but an input is short.
+    pub starved: bool,
+    /// Alternation state for mergers and ratio splitters.
+    pub acc: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,6 +54,11 @@ pub struct Link {
     pub to: PortRef,
     pub path: Vec<f64>,
     pub length: f64,
+    /// Pipes: last tick's transfer rate and material.
+    #[serde(default)]
+    pub rate_kg_min: f64,
+    #[serde(default)]
+    pub element: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -182,7 +199,7 @@ impl World {
         }
         let id = LinkId(self.next_link);
         self.next_link += 1;
-        self.links.insert(id, Link { id, kind: fp.kind, from, to, path: vec![], length: 0.0 });
+        self.links.insert(id, Link { id, kind: fp.kind, from, to, path: vec![], length: 0.0, rate_kg_min: 0.0, element: String::new() });
         self.reroute(id);
         Ok(id)
     }
