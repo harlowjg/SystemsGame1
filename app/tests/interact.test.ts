@@ -25,10 +25,35 @@ describe('interact', () => {
     expect(cmds).toEqual([{ cmd: 'connect', from: { node: 'n1', port: 'out' }, to: { node: 'n2', port: 'in' } }])
   })
 
-  it('drag_in_to_in_emits_nothing', () => {
+  // Wrong drags go to the engine so its refusal reason reaches the player as a toast.
+  it('in_to_in_drag_is_sent', () => {
     const { cmds } = run([
       { type: 'down', x: 100, y: 110, button: 0 },
       { type: 'up', x: 400, y: 110, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'connect', from: { node: 'n1', port: 'in' }, to: { node: 'n2', port: 'in' } }])
+  })
+
+  it('out_to_out_drag_is_sent', () => {
+    const { cmds } = run([
+      { type: 'down', x: 230, y: 95, button: 0 },
+      { type: 'up', x: 530, y: 95, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'connect', from: { node: 'n1', port: 'out' }, to: { node: 'n2', port: 'out' } }])
+  })
+
+  it('wrong_kind_drag_is_sent', () => {
+    const { cmds } = run([
+      { type: 'down', x: 100, y: 80, button: 0 },
+      { type: 'up', x: 100, y: 110, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'connect', from: { node: 'n1', port: 'pin' }, to: { node: 'n1', port: 'in' } }])
+  })
+
+  it('same_port_drag_sends_nothing', () => {
+    const { cmds } = run([
+      { type: 'down', x: 230, y: 95, button: 0 },
+      { type: 'up', x: 231, y: 96, button: 0 }
     ])
     expect(cmds).toEqual([])
   })

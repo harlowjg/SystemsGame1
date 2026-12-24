@@ -1,8 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { ScriptRunner } from './devScript'
-import { EngineHandle, enginePath, startEngine } from './engine'
+import { EngineHandle, enginePath, referenceScriptPath, startEngine } from './engine'
 
 let win: BrowserWindow | null = null
 let engine: EngineHandle | null = null
@@ -66,6 +66,19 @@ ipcMain.on('sg:ready', async () => {
 ipcMain.handle('sg:restart', () => {
   engine?.stop()
   launchEngine()
+})
+ipcMain.handle('sg:run-reference', async () => {
+  const path = referenceScriptPath(app.getAppPath(), app.isPackaged, process.resourcesPath)
+  const reqs = JSON.parse(readFileSync(path, 'utf-8')) as Record<string, unknown>[]
+  await runner?.runAll([{ cmd: 'new', scenario: 'slice' }, ...reqs])
+})
+ipcMain.handle('sg:balance-path', () => join(app.getPath('userData'), 'balance.toml'))
+ipcMain.handle('sg:exists', (_e, p: string) => existsSync(p))
+ipcMain.handle('sg:open-path', async (_e, p: string) => {
+  const err = await shell.openPath(p)
+  // No program is set for .toml on many machines: show the file in its folder instead.
+  if (err) shell.showItemInFolder(p)
+  return err
 })
 ipcMain.handle('sg:autosave-path', () => join(app.getPath('userData'), 'autosave.json'))
 ipcMain.handle('sg:choose-save', async () => {

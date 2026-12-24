@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { startEngine } from '../src/main/engine'
+import { existsSync } from 'node:fs'
+import { referenceScriptPath, startEngine } from '../src/main/engine'
 
 // Review finding 8: writing to an engine that has closed its stdin but not yet
 // exited must not throw in the main process; the exit still reaches onExit.
@@ -25,4 +26,20 @@ describe('startEngine', () => {
       process.off('uncaughtException', onErr)
     }
   }, 10000)
+})
+
+describe('reference script', () => {
+  it('dev_path_is_the_cli_script', () => {
+    const p = referenceScriptPath('/w/v3/app', false, '/res').replace(/\\/g, '/')
+    expect(p.endsWith('/w/v3/engine-rs/cli/scripts/slice-line.json')).toBe(true)
+  })
+
+  it('packaged_path_is_in_resources', () => {
+    const p = referenceScriptPath('/w/v3/app', true, '/res').replace(/\\/g, '/')
+    expect(p.endsWith('/res/scripts/slice-line.json')).toBe(true)
+  })
+
+  it('bundled_script_exists_in_repo', () => {
+    expect(existsSync(referenceScriptPath(process.cwd(), false, ''))).toBe(true)
+  })
 })

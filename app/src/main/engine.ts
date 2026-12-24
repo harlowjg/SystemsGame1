@@ -29,6 +29,12 @@ export function enginePath(appPath: string, packaged: boolean, resourcesPath: st
   return join(target, 'debug', EXE)
 }
 
+/** The reference line script: bundled in resources/scripts when packaged, else the CLI's copy. */
+export function referenceScriptPath(appPath: string, packaged: boolean, resourcesPath: string): string {
+  if (packaged) return join(resourcesPath, 'scripts', 'slice-line.json')
+  return resolve(appPath, '..', 'engine-rs', 'cli', 'scripts', 'slice-line.json')
+}
+
 export function startEngine(
   exe: string,
   onLine: (line: string) => void,

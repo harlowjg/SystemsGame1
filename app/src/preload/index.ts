@@ -18,7 +18,13 @@ const api = {
   autosavePath: (): Promise<string> => ipcRenderer.invoke('sg:autosave-path'),
   chooseSave: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-save'),
   chooseLoad: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-load'),
-  ready: (): void => ipcRenderer.send('sg:ready')
+  ready: (): void => ipcRenderer.send('sg:ready'),
+  /** Starts a slice world and builds the reference line from the bundled script. */
+  runReference: (): Promise<void> => ipcRenderer.invoke('sg:run-reference'),
+  balancePath: (): Promise<string> => ipcRenderer.invoke('sg:balance-path'),
+  exists: (p: string): Promise<boolean> => ipcRenderer.invoke('sg:exists', p),
+  /** Opens a file in the system's editor; resolves to '' or the reason it could not. */
+  openPath: (p: string): Promise<string> => ipcRenderer.invoke('sg:open-path', p)
 }
 
 export type SgApi = typeof api

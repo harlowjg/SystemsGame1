@@ -117,9 +117,10 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
       if (d.kind === 'wire') {
         const to = hitPort(ctx.layout, ctx.catalog, w)
         if (!to || to.node === d.from.node && to.port === d.from.port) return { state, cmds: [] }
+        // Every drag goes to the engine; a wrong one comes back refused with the reason, shown as
+        // a toast. Only an out/in pair is reordered; otherwise the drag's own order is kept.
         const a = d.from
-        if (a.def.kind !== to.def.kind || a.def.dir === to.def.dir) return { state, cmds: [] }
-        const [out, inp] = a.def.dir === 'out' ? [a, to] : [to, a]
+        const [out, inp] = a.def.dir === 'in' && to.def.dir === 'out' ? [to, a] : [a, to]
         return {
           state,
           cmds: [{ cmd: 'connect', from: { node: out.node, port: out.port }, to: { node: inp.node, port: inp.port } }]

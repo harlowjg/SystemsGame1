@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { FactoryCanvas } from './canvas/FactoryCanvas'
 import { kindOf } from './canvas/geometry'
 import { initialUi, type UiState } from './canvas/interact'
+import { applyBalance, applyBalanceAtStart, editBalance, newWorld, refreshCatalog, resetBalance, type NewKind } from './balance'
 import { client, command, connect, say } from './engineClient'
-import { Hud } from './panels/Hud'
+import { Hud, type BalanceAction } from './panels/Hud'
 import { NodePanel } from './panels/NodePanel'
 import { Palette } from './panels/Palette'
 import { StatsPanel } from './panels/StatsPanel'
@@ -38,7 +39,9 @@ export function App(): React.JSX.Element {
   const ui = useRef<UiState>({ ...initialUi(), camera: { x: 40, y: 40, zoom: 1 } })
   const [uiState, setUi] = useState<UiState>(ui.current)
   useEffect(() => {
-    connect().catch((e) => say(String(e)))
+    connect()
+      .then(applyBalanceAtStart)
+      .catch((e) => say(String(e)))
   }, [])
   useAutosave()
   const [statsOpen, setStatsOpen] = useState(false)
@@ -66,6 +69,7 @@ export function App(): React.JSX.Element {
       await connect()
       const path = await window.sg.autosavePath()
       await client.request({ cmd: 'load', path }).catch(() => say('Restarted; no autosave to reload'))
+      await refreshCatalog()
     } catch (e) {
       say(String(e))
     }
@@ -78,8 +82,16 @@ export function App(): React.JSX.Element {
     const path = await window.sg.chooseLoad()
     if (path) {
       await command({ cmd: 'load', path })
+      await refreshCatalog()
       setTimeout(fit, 300)
     }
+  }
+  const startNew = async (kind: NewKind): Promise<void> => {
+    await newWorld(kind)
+    setTimeout(fit, 300)
+  }
+  const balance = (a: BalanceAction): void => {
+    void (a === 'edit' ? editBalance() : a === 'apply' ? applyBalance() : resetBalance())
   }
 
   const sel = uiState.selection
@@ -91,7 +103,7 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      <Hud frame={s.frame} stopped={s.engineStopped} send={(c) => void command(c)} onRestart={() => void restart()} onSave={() => void save()} onLoad={() => void load()} onFit={fit} statsOpen={statsOpen} onStats={() => setStatsOpen((o) => !o)} />
+      <Hud frame={s.frame} stopped={s.engineStopped} send={(c) => void command(c)} onRestart={() => void restart()} onSave={() => void save()} onLoad={() => void load()} onFit={fit} statsOpen={statsOpen} onStats={() => setStatsOpen((o) => !o)} onNew={(k) => void startNew(k)} onBalance={balance} />
       {s.catalog ? <Palette catalog={s.catalog} /> : <div className="palette">Connecting…</div>}
       <main className="stage">
         <FactoryCanvas ui={ui} setUi={setUi} />

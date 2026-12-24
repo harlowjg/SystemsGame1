@@ -8,5 +8,7 @@ files:
 extraResources:
   - from: resources/engine
     to: engine
+  - from: ../engine-rs/cli/scripts/slice-line.json
+    to: scripts/slice-line.json
 win:
   target: nsis

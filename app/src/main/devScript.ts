@@ -1,5 +1,6 @@
-// Developer aid: SG_SCRIPT=<requests.json> replays a script (same format as systems-cli) once the
-// window is ready; SG_SHOT=<file.png> captures the window after SG_SHOT_DELAY ms and quits.
+// Replays a request script (same format as systems-cli). Used by New > Reference line, and by the
+// developer aid SG_SCRIPT=<requests.json>, replayed once the window is ready (SG_SHOT=<file.png>
+// captures the window after SG_SHOT_DELAY ms and quits).
 import { readFileSync } from 'node:fs'
 
 type Req = Record<string, unknown>
@@ -25,7 +26,11 @@ export class ScriptRunner {
   }
 
   async run(path: string): Promise<void> {
-    const reqs = JSON.parse(readFileSync(path, 'utf-8')) as Req[]
+    await this.runAll(JSON.parse(readFileSync(path, 'utf-8')) as Req[])
+  }
+
+  /** Sends each request in turn, waiting for its reply; "$name" ids name results for later ones. */
+  async runAll(reqs: Req[]): Promise<void> {
     const names = new Map<string, string>()
     const sub = (v: unknown): unknown => {
       if (typeof v === 'string' && v.startsWith('$')) return names.get(v) ?? v

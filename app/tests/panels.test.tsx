@@ -125,3 +125,44 @@ describe('Hud banner', () => {
     expect(container.textContent).not.toContain('V net')
   })
 })
+
+describe('Hud menus', () => {
+  const noop = (): void => {}
+  it('new_menu_items', () => {
+    const onNew = vi.fn()
+    render(<Hud send={noop} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} onNew={onNew} onBalance={noop} />)
+    expect(screen.queryByText('Reference line')).toBeNull()
+    fireEvent.click(screen.getByText('New ▾'))
+    fireEvent.click(screen.getByText('Reference line'))
+    expect(onNew).toHaveBeenLastCalledWith('reference')
+    expect(screen.queryByText('Reference line')).toBeNull()
+    fireEvent.click(screen.getByText('New ▾'))
+    fireEvent.click(screen.getByText('Slice (goal 800)'))
+    expect(onNew).toHaveBeenLastCalledWith('slice')
+    fireEvent.click(screen.getByText('New ▾'))
+    fireEvent.click(screen.getByText('Sandbox (no goal)'))
+    expect(onNew).toHaveBeenLastCalledWith('sandbox')
+  })
+
+  it('balance_menu_items', () => {
+    const onBalance = vi.fn()
+    render(<Hud send={noop} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} onNew={noop} onBalance={onBalance} />)
+    for (const [label, action] of [
+      ['Edit balance file', 'edit'],
+      ['Apply balance file', 'apply'],
+      ['Reset to built-in', 'reset']
+    ]) {
+      fireEvent.click(screen.getByText('Balance ▾'))
+      fireEvent.click(screen.getByText(label))
+      expect(onBalance).toHaveBeenLastCalledWith(action)
+    }
+  })
+
+  it('opening_one_menu_closes_the_other', () => {
+    render(<Hud send={noop} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} onNew={noop} onBalance={noop} />)
+    fireEvent.click(screen.getByText('New ▾'))
+    fireEvent.click(screen.getByText('Balance ▾'))
+    expect(screen.queryByText('Reference line')).toBeNull()
+    expect(screen.getByText('Apply balance file')).toBeTruthy()
+  })
+})
