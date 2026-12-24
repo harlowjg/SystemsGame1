@@ -94,3 +94,29 @@ fn frame_carries_knob_values() {
     assert_eq!(n["ctl"]["knobs"]["hold_full"], 1.0);
     assert_eq!(n["ctl"]["knobs"]["high_water"], 0.75);
 }
+
+/// Review finding 3: a save that parses but names unknown kinds, dangling links
+/// or stale id counters is a bad request, never a panic later.
+#[test]
+fn load_rejects_bad_content() {
+    let mut w = world();
+    let line = slice_line(&mut w);
+    let _ = line;
+    let good: serde_json::Value = serde_json::from_str(&w.save_json()).unwrap();
+    let n0 = good["nodes"].as_object().unwrap().keys().next().unwrap().clone();
+    let l0 = good["links"].as_object().unwrap().keys().next().unwrap().clone();
+    let cases: Vec<(&str, Box<dyn Fn(&mut serde_json::Value)>)> = vec![
+        ("unknown kind", Box::new(|v| v["nodes"][&n0]["kind"] = "bogus".into())),
+        ("dangling link", Box::new(|v| v["links"][&l0]["to"]["node"] = "n999".into())),
+        ("unknown port", Box::new(|v| v["links"][&l0]["from"]["port"] = "nope".into())),
+        ("stale next_node", Box::new(|v| v["next_node"] = 0.into())),
+        ("stale next_link", Box::new(|v| v["next_link"] = 0.into())),
+    ];
+    for (name, damage) in cases {
+        let mut v = good.clone();
+        damage(&mut v);
+        let r = World::load_json(&v.to_string());
+        assert_eq!(r.err().map(|e| e.code), Some(ErrorCode::BadRequest), "{name}");
+    }
+    assert!(World::load_json(&good.to_string()).is_ok());
+}

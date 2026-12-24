@@ -111,3 +111,22 @@ fn pipe_split_overflow() {
     tick(&mut w, 60);
     assert!((kg(&w, b, "out", "Fe") - 40.0).abs() < 1e-6);
 }
+
+/// Review finding 2: a pipe delivers only what the receiving port accepts.
+#[test]
+fn pipe_respects_receiver_accepts() {
+    let mut w = world();
+    let (m, p, t) = (at(&mut w, "pipe-merge"), at(&mut w, "press"), at(&mut w, "tank-fe"));
+    wire(&mut w, m, "out", p, "in");
+    set_out(&mut w, m, "out", "O", 10.0);
+    set_out(&mut w, m, "out", "Fe", 1.0);
+    move_pipes(&mut w, 3.0);
+    let inkg = |w: &World, mat: &str| w.nodes[&p].st.inbuf.get("in").and_then(|m| m.get(mat)).copied().unwrap_or(0.0);
+    assert_eq!(inkg(&w, "O"), 0.0, "press took O");
+    assert!((inkg(&w, "Fe") - 1.0).abs() < 1e-9, "Fe still flows");
+    let m2 = at(&mut w, "pipe-merge");
+    wire(&mut w, m2, "out", t, "in");
+    set_out(&mut w, m2, "out", "O", 10.0);
+    move_pipes(&mut w, 3.0);
+    assert_eq!(kg(&w, t, "out", "O"), 0.0, "Fe tank took O");
+}

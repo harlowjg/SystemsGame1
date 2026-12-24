@@ -32,12 +32,13 @@ export function enginePath(appPath: string, packaged: boolean, resourcesPath: st
 export function startEngine(
   exe: string,
   onLine: (line: string) => void,
-  onExit: (code: number | null, stderrTail: string[]) => void
+  onExit: (code: number | null, stderrTail: string[]) => void,
+  args: string[] = []
 ): EngineHandle {
   const tail: string[] = []
   let child: ChildProcessWithoutNullStreams
   try {
-    child = spawn(exe, [], { stdio: 'pipe', windowsHide: true })
+    child = spawn(exe, args, { stdio: 'pipe', windowsHide: true })
   } catch (e) {
     queueMicrotask(() => onExit(null, [String(e)]))
     return { send: () => {}, stop: () => {} }
@@ -64,6 +65,11 @@ export function startEngine(
     done(null)
   })
   child.on('exit', (code) => done(code))
+  // A write after the engine closed its stdin (EPIPE) must not throw in main; 'exit' still follows.
+  child.stdin.on('error', (e) => {
+    tail.push(`stdin: ${String(e)}`)
+    if (tail.length > STDERR_LINES) tail.shift()
+  })
   return {
     send(obj: object) {
       if (!exited && child.stdin.writable) child.stdin.write(JSON.stringify(obj) + '\n')

@@ -66,7 +66,8 @@ fn source(world: &mut World, id: NodeId, dt: f64) {
     let have = total(n.st.outbuf.get("out"));
     let room = def.param("buf_kg") - have;
     let want = def.param("kg_min") * dt / 60.0 * f;
-    n.st.blocked = f > 0.0 && room <= 1e-12;
+    // From the buffer alone: a held machine (f = 0) must still read as blocked.
+    n.st.blocked = room <= 1e-12;
     let made = want.min(room.max(0.0));
     *n.st.outbuf.entry("out".into()).or_default().entry("hematite".into()).or_default() += made;
 }
@@ -83,7 +84,7 @@ fn smelter(world: &mut World, id: NodeId, dt: f64) {
         .iter()
         .zip(&connected)
         .any(|((p, _, _), &c)| c && total(n.st.outbuf.get(*p)) >= cap - 1e-12);
-    n.st.blocked = f > 0.0 && blocked;
+    n.st.blocked = blocked;
     n.st.venting = connected.iter().any(|c| !c);
     let want = def.param("kg_min") * dt / 60.0 * f;
     n.st.starved = f > 0.0 && !blocked && have < want - 1e-12;
@@ -160,6 +161,13 @@ pub fn move_pipes(world: &mut World, dt: f64) {
     for lid in pipes {
         let (from, to) = (world.links[&lid].from.clone(), world.links[&lid].to.clone());
         let mut budget = (PIPE_KG_MIN * dt / 60.0).min(room(world, &to));
+        // An empty list takes anything (splitters, mergers); otherwise the rest waits upstream.
+        let accepts: Vec<String> = world
+            .kind_of(to.node)
+            .ok()
+            .and_then(|k| k.port(&to.port))
+            .map(|p| p.accepts.clone())
+            .unwrap_or_default();
         let stock: Vec<(String, f64)> = world.nodes[&from.node]
             .st
             .outbuf
@@ -168,6 +176,9 @@ pub fn move_pipes(world: &mut World, dt: f64) {
             .unwrap_or_default();
         let (mut moved, mut element) = (0.0, String::new());
         for (mat, have) in stock {
+            if !accepts.is_empty() && !accepts.contains(&mat) {
+                continue;
+            }
             let m = have.min(budget);
             if m <= 0.0 {
                 continue;

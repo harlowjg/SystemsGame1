@@ -132,3 +132,39 @@ fn status_not_through_tank() {
     }
     assert!(!w.nodes[&sm].st.held);
 }
+
+/// Review finding 1: a held pipe machine must stay held, not flicker held/blocked.
+#[test]
+fn hold_full_steady_on_pipe_machines() {
+    use sg_core::flow::produce_flows;
+    for kind in ["hematite-source", "smelter"] {
+        let mut w = world();
+        let m = at(&mut w, kind);
+        power_on(&mut w, m);
+        if kind == "smelter" {
+            let t = at(&mut w, "tank-fe");
+            wire(&mut w, m, "out_fe", t, "in");
+            set_out(&mut w, m, "out_fe", "Fe", 1000.0);
+        }
+        w.clip(m, "line-controller").unwrap();
+        w.set_module_knob(m, "hold_full", 1.0).unwrap();
+        for _ in 0..400 {
+            if kind == "smelter" {
+                set_in(&mut w, m, "in", "hematite", 20.0);
+            }
+            update_data(&mut w);
+            apply_controllers(&mut w);
+            produce_flows(&mut w, DT);
+            update_states_and_wear(&mut w, DT);
+        }
+        let dur = w.nodes[&m].st.dur;
+        for i in 0..20 {
+            update_data(&mut w);
+            apply_controllers(&mut w);
+            produce_flows(&mut w, DT);
+            update_states_and_wear(&mut w, DT);
+            assert_eq!(w.nodes[&m].st.state, MState::Held, "{kind} tick {i}");
+        }
+        assert_eq!(w.nodes[&m].st.dur, dur, "{kind} wore while held");
+    }
+}
