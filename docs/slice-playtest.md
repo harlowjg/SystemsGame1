@@ -51,3 +51,18 @@ For the owner:
   colours failed the colour-blind check.
 - Cables out of one bus bar share a route and overlap. The QOL pass (draggable routes)
   is meant to fix that.
+
+## QOL pass
+
+Run on 2026-12-24 against branch `v3-qol` (cut from `v3-balance`), packaged with `npm run dist:dir`.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Bend points on any line, kept when parts move, saved; `route` request | Verified | `core/tests/routing.rs`, `engine/tests/protocol.rs` (route_request_acks_and_relayouts); packaged screenshot with the asm→crate belt bent downward |
+| Cables and data lines out of one side no longer stack (8 px apart per port) | Verified | `routing.rs` parallel_bus_cables_dont_overlap; screenshot of the 48 V bus; CLI reference numbers unchanged |
+| Grid snapping (Snap button, G), on by default, remembered | Verified (reducer, toggle), for the owner (feel) | `interact.test.ts` snap tests, `panels.test.tsx` hud_snap_toggle |
+| Route editing: drag a handle, double-click a line to add, double-click a handle to remove, Straighten | Verified (reducer), for the owner (hands) | `interact.test.ts` route editing tests |
+| Wiring hints: ports that fit light up, others dim; port hover labels; Esc | Verified (rules, Esc), for the owner (look) | `geometry.test.ts` can_accept_matches_rules, port_label_text; `interact.test.ts` escape tests |
+
+For the owner: select a line, double-click it to add a bend point, drag the square handle,
+double-click it to remove; drag a wire and watch which ports light up; toggle Snap with G.
