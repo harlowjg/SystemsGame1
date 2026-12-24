@@ -26,7 +26,9 @@ impl World {
             other => return Err(SimError::bad_request(format!("unsupported save format {other:?}"))),
         }
         v.as_object_mut().unwrap().remove("format");
-        let w: World = serde_json::from_value(v).map_err(|e| SimError::bad_request(format!("save is damaged: {e}")))?;
+        let mut w: World = serde_json::from_value(v).map_err(|e| SimError::bad_request(format!("save is damaged: {e}")))?;
+        w.tuning.check(&crate::catalog::Catalog::builtin()).map_err(|e| SimError::bad_request(format!("save is damaged: tuning: {e}")))?;
+        w.catalog = w.tuning.apply(&crate::catalog::Catalog::builtin());
         w.check_loaded().map_err(|e| SimError::bad_request(format!("save is damaged: {e}")))?;
         Ok(w)
     }

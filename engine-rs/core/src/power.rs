@@ -26,7 +26,7 @@ pub fn demand_w(world: &World, id: NodeId) -> f64 {
     let Some(w) = def.params.get("watts") else { return 0.0 };
     let power = n.knobs.get("power").copied().unwrap_or(1.0);
     let speed = n.knobs.get("speed").copied().unwrap_or(1.0);
-    let ctl = if n.module.is_some() { crate::control::CONTROLLER_W * power } else { 0.0 };
+    let ctl = if n.module.is_some() { world.tuning.controller_w * power } else { 0.0 };
     // Held or broken machines draw only their controller's few watts.
     if n.st.held || (crate::machine::is_machine(&n.kind) && n.st.dur <= 0.0) {
         return ctl;

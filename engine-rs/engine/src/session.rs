@@ -1,6 +1,5 @@
 //! Protocol 1 session: request lines in, reply values out (see docs/ENGINE_PROTOCOL.md).
 use serde_json::{json, Map, Value};
-use sg_core::catalog::Catalog;
 use sg_core::control::{controller_knobs, MODULE};
 use sg_core::error::{ErrorCode, SimError};
 use sg_core::ids::{LinkId, NodeId};
@@ -116,7 +115,7 @@ impl Session {
                 return vec![v];
             }
             "catalog" => {
-                let cat = Catalog::builtin();
+                let cat = &self.world.catalog;
                 let kinds: Vec<_> = cat.kinds.values().collect();
                 return vec![json!({
                     "type":"catalog","id":id,"kinds":kinds,
@@ -156,6 +155,21 @@ impl Session {
                 let text = std::fs::read_to_string(str_field(o, "path")?).map_err(io_err)?;
                 self.world = World::load_json(&text)?;
                 Ok(changed())
+            }
+            "tune" => {
+                let t = if o.get("reset").and_then(Value::as_bool) == Some(true) {
+                    sg_core::tuning::Tuning::default()
+                } else {
+                    let text = std::fs::read_to_string(str_field(o, "path")?).map_err(io_err)?;
+                    sg_core::tuning::Tuning::from_toml(&text, &sg_core::catalog::Catalog::builtin())?
+                };
+                w.set_tuning(t);
+                Ok(ok())
+            }
+            "tune-dump" => {
+                let text = w.tuning.to_toml(&sg_core::catalog::Catalog::builtin());
+                std::fs::write(str_field(o, "path")?, text).map_err(io_err)?;
+                Ok(ok())
             }
             "save" => {
                 std::fs::write(str_field(o, "path")?, w.save_json()).map_err(io_err)?;

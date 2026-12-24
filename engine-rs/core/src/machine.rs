@@ -59,6 +59,7 @@ pub fn node_efficiency(_world: &World, n: &Node) -> f64 {
 }
 
 pub fn update_states_and_wear(world: &mut World, dt: f64) {
+    let wear = world.tuning.wear_per_hour;
     for n in world.nodes.values_mut() {
         if !is_machine(&n.kind) {
             continue;
@@ -94,7 +95,7 @@ pub fn update_states_and_wear(world: &mut World, dt: f64) {
         if low {
             mult *= 1.5;
         }
-        st.dur = (st.dur - WEAR_PER_HOUR * mult * dt / 3600.0).max(0.0);
+        st.dur = (st.dur - wear * mult * dt / 3600.0).max(0.0);
     }
 }
 
@@ -105,14 +106,15 @@ impl World {
         if !is_machine(kind) {
             return Err(SimError::refused("only machines wear out"));
         }
+        let fe = self.tuning.repair_fe_kg;
         let tank = self
             .nodes
             .values()
             .filter(|n| n.kind == "tank-fe")
-            .find(|n| n.st.outbuf.get("out").and_then(|m| m.get("Fe")).copied().unwrap_or(0.0) >= REPAIR_FE_KG - 1e-9)
+            .find(|n| n.st.outbuf.get("out").and_then(|m| m.get("Fe")).copied().unwrap_or(0.0) >= fe - 1e-9)
             .map(|n| n.id)
-            .ok_or_else(|| SimError::refused("repair needs 5 kg Fe in a tank"))?;
-        *self.nodes.get_mut(&tank).unwrap().st.outbuf.get_mut("out").unwrap().get_mut("Fe").unwrap() -= REPAIR_FE_KG;
+            .ok_or_else(|| SimError::refused(format!("repair needs {fe} kg Fe in a tank")))?;
+        *self.nodes.get_mut(&tank).unwrap().st.outbuf.get_mut("out").unwrap().get_mut("Fe").unwrap() -= fe;
         self.nodes.get_mut(&id).unwrap().st.dur = 1.0;
         Ok(())
     }

@@ -1,9 +1,11 @@
 //! systems-cli: run a scripted layout headless and print stats.
 //!
-//! Usage: systems-cli run <script.json> [--hours N] [--json]
+//! Usage: systems-cli run <script.json> [--hours N] [--json] [--tune balance.toml]
 //! The script is a JSON array of protocol requests. A request whose "id" starts
 //! with "$" names its result (node or link id); later string values equal to that
 //! name are replaced by the real id.
+use sg_core::catalog::Catalog;
+use sg_core::tuning::Tuning;
 use serde_json::{json, Value};
 use sg_core::machine::is_machine;
 use sg_core::time::GAME_S_PER_TICK;
@@ -38,16 +40,22 @@ struct Stats {
     battery_min_pct: f64,
 }
 
-fn run(script: &str, hours: f64) -> Result<Value, String> {
+fn run(script: &str, hours: f64, tune: Option<&Tuning>) -> Result<Value, String> {
     let text = std::fs::read_to_string(script).map_err(|e| format!("{script}: {e}"))?;
     let reqs: Vec<Value> = serde_json::from_str(&text).map_err(|e| format!("{script}: {e}"))?;
     let mut s = Session::new();
+    if let Some(t) = tune {
+        s.world.set_tuning(t.clone());
+    }
     let mut names = BTreeMap::new();
     let mut st = Stats { battery_min_pct: 100.0, ..Default::default() };
     for mut r in reqs {
         substitute(&mut r, &names);
         let name = r.get("id").and_then(Value::as_str).filter(|i| i.starts_with('$')).map(String::from);
         let reply = s.handle_line(&r.to_string());
+        if let (Some(t), Some("new")) = (tune, r.get("cmd").and_then(Value::as_str)) {
+            s.world.set_tuning(t.clone());
+        }
         let Some(first) = reply.first() else { continue };
         if first["type"] == "error" {
             st.errors += 1;
@@ -94,11 +102,12 @@ fn run(script: &str, hours: f64) -> Result<Value, String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some("run") || args.len() < 2 {
-        eprintln!("usage: systems-cli run <script.json> [--hours N] [--json]");
+        eprintln!("usage: systems-cli run <script.json> [--hours N] [--json] [--tune balance.toml]");
         return ExitCode::from(2);
     }
     let mut hours = 24.0;
     let mut as_json = false;
+    let mut tune = None;
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
@@ -107,6 +116,23 @@ fn main() -> ExitCode {
                 hours = args.get(i).and_then(|h| h.parse().ok()).unwrap_or(hours);
             }
             "--json" => as_json = true,
+            "--tune" => {
+                i += 1;
+                let Some(path) = args.get(i) else {
+                    eprintln!("--tune needs a file");
+                    return ExitCode::from(2);
+                };
+                let parsed = std::fs::read_to_string(path)
+                    .map_err(|e| format!("{path}: {e}"))
+                    .and_then(|t| Tuning::from_toml(&t, &Catalog::builtin()).map_err(|e| e.message));
+                match parsed {
+                    Ok(t) => tune = Some(t),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
             other => {
                 eprintln!("unknown option {other}");
                 return ExitCode::from(2);
@@ -114,7 +140,7 @@ fn main() -> ExitCode {
         }
         i += 1;
     }
-    match run(&args[1], hours) {
+    match run(&args[1], hours, tune.as_ref()) {
         Ok(v) => {
             if as_json {
                 println!("{v}");

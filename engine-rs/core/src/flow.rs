@@ -160,7 +160,7 @@ pub fn move_pipes(world: &mut World, dt: f64) {
     let pipes: Vec<LinkId> = world.links.values().filter(|l| l.kind == LinkKind::Pipe).map(|l| l.id).collect();
     for lid in pipes {
         let (from, to) = (world.links[&lid].from.clone(), world.links[&lid].to.clone());
-        let mut budget = (PIPE_KG_MIN * dt / 60.0).min(room(world, &to));
+        let mut budget = (world.tuning.pipe_kg_min * dt / 60.0).min(room(world, &to));
         // An empty list takes anything (splitters, mergers); otherwise the rest waits upstream.
         let accepts: Vec<String> = world
             .kind_of(to.node)

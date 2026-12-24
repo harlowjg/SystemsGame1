@@ -121,7 +121,7 @@ impl World {
                     id: "frames".into(),
                     label: "Ship frames to the crate".into(),
                     value: 0.0,
-                    target: SLICE_GOAL,
+                    target: crate::tuning::Tuning::default().goal_frames,
                     done: false,
                 });
                 w.env.update(&w.clock, seed);

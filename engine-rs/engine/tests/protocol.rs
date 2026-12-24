@@ -140,3 +140,38 @@ fn catalog_lists_kinds_and_controller() {
     assert!(r["kinds"].as_array().unwrap().iter().any(|k| k["kind"] == "press"));
     assert_eq!(r["modules"][0]["id"], "line-controller");
 }
+
+fn press_watts(s: &mut Session) -> f64 {
+    let c = first(s, json!({"cmd":"catalog","id":"k"}));
+    let kinds = c["kinds"].as_array().unwrap();
+    let p = kinds.iter().find(|k| k["kind"] == "press").unwrap();
+    p["params"]["watts"].as_f64().unwrap()
+}
+
+#[test]
+fn tune_and_dump() {
+    let mut s = Session::default();
+    first(&mut s, json!({"cmd":"new","id":"n","scenario":"slice"}));
+    let path = tmp("tune.toml");
+    let r = first(&mut s, json!({"cmd":"tune-dump","id":"d","path":path}));
+    assert_eq!(r["type"], "ack", "{r}");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("[tuning]") && text.contains("kind = \"press\""), "{text}");
+    let base = press_watts(&mut s);
+    let at = text.find("kind = \"press\"").unwrap();
+    let edited = format!("{}{}", &text[..at], text[at..].replacen(&format!("watts = {:?}", base), "watts = 321.0", 1));
+    assert_ne!(edited, text, "dump has no press watts line");
+    std::fs::write(&path, edited).unwrap();
+    let r = first(&mut s, json!({"cmd":"tune","id":"t","path":path}));
+    assert_eq!(r["type"], "ack", "{r}");
+    assert_eq!(press_watts(&mut s), 321.0);
+    let r = first(&mut s, json!({"cmd":"tune","id":"r","reset":true}));
+    assert_eq!(r["type"], "ack", "{r}");
+    assert_eq!(press_watts(&mut s), base);
+    let r = first(&mut s, json!({"cmd":"tune","id":"m","path":tmp("missing-balance.toml")}));
+    assert_eq!(r["code"], "io", "{r}");
+    std::fs::write(&path, "[tuning]\nwear_per_hour = -2\n").unwrap();
+    let r = first(&mut s, json!({"cmd":"tune","id":"b","path":path}));
+    assert_eq!(r["code"], "bad-request", "{r}");
+    assert_eq!(press_watts(&mut s), base);
+}

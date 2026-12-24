@@ -38,3 +38,21 @@ fn without_controllers_more_wear() {
     let (_, without) = run(path.to_str().unwrap(), 24);
     assert!(without["wear_avg"].as_f64().unwrap() > with["wear_avg"].as_f64().unwrap(), "{with} vs {without}");
 }
+
+fn run_args(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_systems-cli")).args(args).output().unwrap()
+}
+
+#[test]
+fn tune_flag_applies() {
+    let path = std::env::temp_dir().join(format!("sg-cli-tune-{}.toml", std::process::id()));
+    std::fs::write(&path, "[tuning]\nwear_per_hour = 0\n").unwrap();
+    let out = run_args(&["run", SCRIPT, "--hours", "6", "--json", "--tune", path.to_str().unwrap()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["wear_avg"], 0.0, "{v}");
+    std::fs::write(&path, "[tuning]\nwear_per_hour = -1\n").unwrap();
+    let out = run_args(&["run", SCRIPT, "--tune", path.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("wear_per_hour"));
+}

@@ -97,6 +97,9 @@ pub struct World {
     pub clock: Clock,
     pub env: Env,
     pub goals: Vec<crate::snapshot::Goal>,
+    /// Balance overrides laid over the built-in catalog (saved).
+    #[serde(default)]
+    pub tuning: crate::tuning::Tuning,
     /// Last tick's power networks (recomputed every tick, not saved).
     #[serde(skip)]
     pub nets: Vec<crate::power::NetState>,
@@ -122,7 +125,18 @@ impl World {
     }
 
     pub fn with_catalog(seed: u64, catalog: Catalog) -> World {
-        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default(), goals: vec![], nets: vec![] }
+        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default(), goals: vec![], tuning: crate::tuning::Tuning::default(), nets: vec![] }
+    }
+
+    /// Replace the balance overrides: rebuild the catalog from the built-in
+    /// one and move the frames goal to the new target.
+    pub fn set_tuning(&mut self, t: crate::tuning::Tuning) {
+        self.catalog = t.apply(&Catalog::builtin());
+        for g in self.goals.iter_mut().filter(|g| g.id == "frames") {
+            g.target = t.goal_frames;
+            g.done = g.value >= g.target;
+        }
+        self.tuning = t;
     }
 
     pub fn kind_of(&self, id: NodeId) -> Result<&KindDef, SimError> {

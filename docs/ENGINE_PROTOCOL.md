@@ -37,10 +37,15 @@ At 1× speed, 1 real second = 1 game minute and the engine runs 20 ticks per rea
 {"cmd":"unclip","id":"r11","node":"n7"}
 {"cmd":"repair","id":"r12","node":"n7"}
 {"cmd":"speed","value":5}
+{"cmd":"tune","id":"r13","path":"C:/Users/me/balance.toml"}
+{"cmd":"tune","id":"r14","reset":true}
+{"cmd":"tune-dump","id":"r15","path":"C:/Users/me/balance.toml"}
 {"cmd":"quit"}
 ```
 
 Knob values are clamped to the knob's range and snapped to its step. `set` with `"module": true` sets a knob of the clipped line controller (`wait_input`, `hold_full`, `power_saver`, `run_enable`, `batch`, `high_water`).
+
+**Balance file.** `tune` lays a TOML balance file over the built-in catalog; `reset` goes back to the built-in values; `tune-dump` writes every tunable with its current effective value. The file has a `[tuning]` table (`wear_per_hour`, `repair_fe_kg`, `pipe_kg_min`, `controller_w`, `goal_frames`) and `[[kind]]` entries with `kind`, `params = { … }` and `knobs = { … }` (knob defaults). Unknown names, values below 0 or not finite, or knob defaults outside the knob's range are `bad-request` and change nothing; a missing file is `io`. The overrides are stored in the world and saved (`"tuning"` in the save file; older saves without it load with the built-in values). After a `tune`, a `catalog` request returns the tuned params. `systems-cli run … --tune <file>` applies the same file.
 
 ## Replies
 
