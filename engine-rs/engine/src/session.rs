@@ -47,6 +47,17 @@ fn str_field<'a>(o: &'a Map<String, Value>, k: &str) -> Result<&'a str, SimError
     o.get(k).and_then(Value::as_str).ok_or_else(|| bad(format!("missing text field {k}")))
 }
 
+/// `via`: an array of [x, y] number pairs.
+fn via_field(o: &Map<String, Value>) -> Result<Vec<[f64; 2]>, SimError> {
+    let arr = o.get("via").and_then(Value::as_array).ok_or_else(|| bad("missing via (an array of [x, y])"))?;
+    arr.iter()
+        .map(|p| match p.as_array().map(|a| a.iter().map(Value::as_f64).collect::<Vec<_>>()) {
+            Some(v) if v.len() == 2 && v.iter().all(Option::is_some) => Ok([v[0].unwrap(), v[1].unwrap()]),
+            _ => Err(bad("each bend point is [x, y]")),
+        })
+        .collect()
+}
+
 fn num_field(o: &Map<String, Value>, k: &str) -> Result<f64, SimError> {
     o.get(k).and_then(Value::as_f64).ok_or_else(|| bad(format!("missing number field {k}")))
 }
@@ -204,6 +215,13 @@ impl Session {
                 let mut d = changed();
                 d.reply.insert("link".into(), json!(l));
                 Ok(d)
+            }
+            "route" => {
+                let s = str_field(o, "link")?;
+                let link = LinkId::parse(s).ok_or_else(|| bad(format!("bad link id {s}")))?;
+                let via = via_field(o)?;
+                w.set_route(link, via)?;
+                Ok(changed())
             }
             "disconnect" => {
                 let s = str_field(o, "link")?;

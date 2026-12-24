@@ -79,6 +79,9 @@ pub struct Link {
     pub to: PortRef,
     pub path: Vec<f64>,
     pub length: f64,
+    /// User bend points, world px, in order from `from` to `to`; empty = automatic route.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<[f64; 2]>,
     /// Pipes: last tick's transfer rate and material.
     #[serde(default)]
     pub rate_kg_min: f64,
@@ -123,6 +126,10 @@ pub struct CableNets {
 }
 
 const STUB: f64 = 20.0;
+/// Extra stub length per port index along a side (cables and data only).
+const STAGGER: f64 = 8.0;
+pub const MAX_VIA: usize = 16;
+pub const MAX_COORD: f64 = 100_000.0;
 
 pub fn is_converter(kind: &str) -> bool {
     kind.starts_with("conv-")
@@ -250,7 +257,7 @@ impl World {
         }
         let id = LinkId(self.next_link);
         self.next_link += 1;
-        self.links.insert(id, Link { id, kind: fp.kind, from, to, path: vec![], length: 0.0, rate_kg_min: 0.0, element: String::new(), items: vec![], blocked: false });
+        self.links.insert(id, Link { id, kind: fp.kind, from, to, path: vec![], length: 0.0, via: vec![], rate_kg_min: 0.0, element: String::new(), items: vec![], blocked: false });
         self.reroute(id);
         Ok(id)
     }
@@ -261,16 +268,48 @@ impl World {
         port_pos_in(self.catalog.get(&n.kind).unwrap(), n.x, n.y, &r.port)
     }
 
+    /// Sets a link's bend points (empty = automatic route) and routes it again.
+    pub fn set_route(&mut self, id: LinkId, via: Vec<[f64; 2]>) -> Result<(), SimError> {
+        if !self.links.contains_key(&id) {
+            return Err(SimError::not_found(format!("no link {id}")));
+        }
+        if via.len() > MAX_VIA {
+            return Err(SimError::bad_request(format!("at most {MAX_VIA} bend points")));
+        }
+        if via.iter().flatten().any(|v| !v.is_finite() || v.abs() > MAX_COORD) {
+            return Err(SimError::bad_request(format!("bend points must be finite numbers within ±{MAX_COORD}")));
+        }
+        self.links.get_mut(&id).unwrap().via = via;
+        self.reroute(id);
+        Ok(())
+    }
+
     fn reroute(&mut self, id: LinkId) {
         let l = &self.links[&id];
         let (p0, p1) = (self.port_pos(&l.from), self.port_pos(&l.to));
         let s0 = self.port_def(&l.from).unwrap().side;
         let s1 = self.port_def(&l.to).unwrap().side;
-        let path = route(p0, s0, p1, s1);
+        // Cables and data lines leaving one side turn at different distances, so parallel
+        // runs (a bus bar's taps) sit side by side. Belts and pipes keep the plain stub.
+        let stub0 = if matches!(l.kind, LinkKind::Cable | LinkKind::Data) {
+            let def = self.kind_of(l.from.node).unwrap();
+            let k = def.ports.iter().filter(|p| p.side == s0).position(|p| p.id == l.from.port).unwrap_or(0);
+            STUB + STAGGER * k as f64
+        } else {
+            STUB
+        };
+        let path = if l.via.is_empty() && stub0 == STUB {
+            route(p0, s0, p1, s1)
+        } else {
+            route_via(p0, s0, p1, s1, stub0, &l.via)
+        };
         let length = path_length(&path);
         let l = self.links.get_mut(&id).unwrap();
         l.path = path;
         l.length = length;
+        for it in &mut l.items {
+            it.pos = it.pos.min(length);
+        }
     }
 
     /// Cable nets, optionally as if one more cable existed.
@@ -410,6 +449,60 @@ pub fn route(p0: (f64, f64), s0: Side, p1: (f64, f64), s1: Side) -> Vec<f64> {
         Side::Top | Side::Bottom => (b.0, a.1),
     };
     [p0, a, corner, b, p1].iter().flat_map(|p| [p.0, p.1]).collect()
+}
+
+fn horizontal(s: Side) -> bool {
+    matches!(s, Side::Left | Side::Right)
+}
+
+/// Right-angle route port → stub (length `stub0`) → each bend point → stub → port, as flat
+/// x,y pairs. Between points that don't line up, the route turns across the previous leg first;
+/// the last leg arrives along the target side's axis. Bend points always stay vertices.
+pub fn route_via(p0: (f64, f64), s0: Side, p1: (f64, f64), s1: Side, stub0: f64, via: &[[f64; 2]]) -> Vec<f64> {
+    let a = match s0 {
+        Side::Left => (p0.0 - stub0, p0.1),
+        Side::Right => (p0.0 + stub0, p0.1),
+        Side::Top => (p0.0, p0.1 - stub0),
+        Side::Bottom => (p0.0, p0.1 + stub0),
+    };
+    let b = stub(p1, s1);
+    let mut pts: Vec<((f64, f64), bool)> = vec![(p0, true), (a, false)];
+    let mut last_h = horizontal(s0);
+    for v in via {
+        let q = (v[0], v[1]);
+        let p = pts.last().unwrap().0;
+        if p.0 != q.0 && p.1 != q.1 {
+            pts.push((if last_h { (p.0, q.1) } else { (q.0, p.1) }, false));
+        } else if p != q {
+            last_h = p.1 == q.1;
+        }
+        pts.push((q, true));
+    }
+    let p = pts.last().unwrap().0;
+    if p.0 != b.0 && p.1 != b.1 {
+        pts.push((if horizontal(s1) { (p.0, b.1) } else { (b.0, p.1) }, false));
+    }
+    pts.push((b, false));
+    pts.push((p1, true));
+    // Drop repeated points and corners that lie on a straight run (never a bend point or port).
+    let mut out: Vec<((f64, f64), bool)> = vec![];
+    for (q, keep) in pts {
+        if let Some(last) = out.last_mut() {
+            if last.0 == q {
+                last.1 |= keep;
+                continue;
+            }
+        }
+        if out.len() >= 2 {
+            let (m, mk) = out[out.len() - 1];
+            let o = out[out.len() - 2].0;
+            if !mk && ((o.0 == m.0 && m.0 == q.0) || (o.1 == m.1 && m.1 == q.1)) {
+                out.pop();
+            }
+        }
+        out.push((q, keep));
+    }
+    out.iter().flat_map(|(p, _)| [p.0, p.1]).collect()
 }
 
 pub fn path_length(path: &[f64]) -> f64 {

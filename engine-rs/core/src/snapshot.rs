@@ -100,6 +100,8 @@ pub struct LayoutLink {
     pub to: PortRef,
     pub path: Vec<f64>,
     pub length: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -237,6 +239,7 @@ impl World {
                     to: l.to.clone(),
                     path: l.path.clone(),
                     length: l.length,
+                    via: l.via.clone(),
                 })
                 .collect(),
         }

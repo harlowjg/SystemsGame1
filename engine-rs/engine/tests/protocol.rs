@@ -209,3 +209,23 @@ fn history_reply() {
     assert_eq!(r["every_s"], 600);
     assert!(!r["samples"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn route_request_acks_and_relayouts() {
+    let mut s = Session::default();
+    first(&mut s, json!({"cmd":"new","id":"n","scenario":"sandbox"}));
+    let t = place(&mut s, "tank-fe", 0.0);
+    let p = place(&mut s, "press", 400.0);
+    let c = connect(&mut s, &t, "out", &p, "in");
+    let link = c["link"].as_str().unwrap().to_string();
+    let out = send(&mut s, json!({"cmd":"route","id":"r","link":link,"via":[[200,-100]]}));
+    assert_eq!(out[0]["type"], "ack", "{}", out[0]);
+    let layout = out.iter().find(|v| v["type"] == "layout").expect("a new layout");
+    let l = layout["links"].as_array().unwrap().iter().find(|l| l["id"] == link.as_str()).unwrap();
+    assert_eq!(l["via"], json!([[200.0, -100.0]]));
+    let bad = first(&mut s, json!({"cmd":"route","id":"b","link":link,"via":[[1,2,3]]}));
+    assert_eq!(bad["code"], "bad-request", "{bad}");
+    let cleared = send(&mut s, json!({"cmd":"route","id":"x","link":link,"via":[]}));
+    let l = cleared.iter().find(|v| v["type"] == "layout").unwrap()["links"][0].clone();
+    assert!(l.get("via").is_none(), "{l}");
+}
