@@ -224,3 +224,59 @@ describe('escape', () => {
     expect(s.selection).toEqual({})
   })
 })
+
+describe('route editing, real pointer sequences', () => {
+  const routed: Layout = {
+    ...layout,
+    links: [{ ...layout.links[0], via: [[250, 200], [380, 200]], path: [230, 95, 250, 95, 250, 200, 380, 200, 380, 110, 400, 110], length: 400 }]
+  }
+  const go = (snapOn: boolean, evs: Parameters<typeof reduce>[1][]) => {
+    const c: Ctx = { layout: routed, catalog, snap: snapOn }
+    let s: UiState = { ...initialUi(), selection: { link: 'l1' } }
+    const cmds: Record<string, unknown>[] = []
+    for (const e of evs) {
+      const r = reduce(s, e, c)
+      s = r.state
+      cmds.push(...r.cmds)
+    }
+    return { s, cmds }
+  }
+
+  // The browser sends down/up/down/up/dblclick, with a little jitter on a real mouse.
+  it('double_click_handle_with_jitter_only_removes', () => {
+    const { cmds } = go(true, [
+      { type: 'down', x: 255, y: 205, button: 0 },
+      { type: 'move', x: 256, y: 205, button: 0 },
+      { type: 'up', x: 256, y: 205, button: 0 },
+      { type: 'down', x: 256, y: 205, button: 0 },
+      { type: 'up', x: 256, y: 205, button: 0 },
+      { type: 'dblclick', x: 256, y: 205, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'route', link: 'l1', via: [[380, 200]] }])
+  })
+
+  it('drag_keeps_grab_offset', () => {
+    const { cmds } = go(false, [
+      { type: 'down', x: 256, y: 206, button: 0 },
+      { type: 'move', x: 300, y: 206, button: 0 },
+      { type: 'up', x: 300, y: 206, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'route', link: 'l1', via: [[294, 200], [380, 200]] }])
+  })
+
+  // Machine ports sit off the 20 px grid (a press's belt port at y+45): a bend point dragged
+  // near a neighbour's line lines up with it instead of the grid, so the run can go straight.
+  it('drag_via_aligns_with_port', () => {
+    const { cmds } = go(true, [
+      { type: 'down', x: 380, y: 200, button: 0 },
+      { type: 'move', x: 383, y: 117, button: 0 },
+      { type: 'up', x: 383, y: 117, button: 0 }
+    ])
+    expect(cmds).toEqual([{ cmd: 'route', link: 'l1', via: [[250, 200], [380, 110]] }])
+  })
+
+  it('dblclick_on_port_or_node_adds_nothing', () => {
+    expect(go(true, [{ type: 'dblclick', x: 231, y: 96, button: 0 }]).cmds).toEqual([])
+    expect(go(true, [{ type: 'dblclick', x: 150, y: 60, button: 0 }]).cmds).toEqual([])
+  })
+})

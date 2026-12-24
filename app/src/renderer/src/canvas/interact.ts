@@ -1,6 +1,6 @@
 // Pure pointer/keyboard reducer: UI state + event → new state + engine commands.
 import type { Catalog, Layout } from '../protocol'
-import { hitLink, hitNode, hitPort, hitVia, kindOf, snap, viaInsert, type PortHit, type Pt } from './geometry'
+import { hitLink, hitNode, hitPort, hitVia, kindOf, placeVia, snap, viaInsert, type PortHit, type Pt } from './geometry'
 
 export interface Camera {
   x: number
@@ -18,8 +18,11 @@ export type Drag =
   | { kind: 'node'; node: string; offset: Pt; at: Pt; moved: boolean }
   | { kind: 'wire'; from: PortHit; at: Pt }
   | { kind: 'pan'; last: Pt; moved: boolean }
-  /** Moving bend point `index` of a selected link. */
-  | { kind: 'via'; link: string; index: number; at: Pt; moved: boolean }
+  /**
+   * Moving bend point `index` of a selected link. `grab` is the point's offset from the pointer
+   * (so it doesn't jump to the cursor); `start` the screen point where the press began.
+   */
+  | { kind: 'via'; link: string; index: number; at: Pt; grab: Pt; start: Pt; moved: boolean }
 
 export interface UiState {
   camera: Camera
@@ -74,6 +77,9 @@ export function fitCamera(ctx: Ctx, vw: number, vh: number): Camera | null {
   return { zoom, x: (vw - (x1 - x0) * zoom) / 2 - x0 * zoom, y: (vh - (y1 - y0) * zoom) / 2 - y0 * zoom }
 }
 
+/** Screen px the pointer must travel before pressing a bend point becomes a drag. */
+const DRAG_START = 3
+
 const MACHINES = new Set(['hematite-source', 'smelter', 'press', 'assembler'])
 
 export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; cmds: Cmd[] } {
@@ -87,7 +93,8 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
       const vi = sel ? hitVia(sel, w) : null
       if (sel && vi !== null) {
         const v = sel.via![vi]
-        return { state: { ...s, drag: { kind: 'via', link: sel.id, index: vi, at: { x: v[0], y: v[1] }, moved: false } }, cmds: [] }
+        const drag: Drag = { kind: 'via', link: sel.id, index: vi, at: { x: v[0], y: v[1] }, grab: { x: v[0] - w.x, y: v[1] - w.y }, start: { x: ev.x, y: ev.y }, moved: false }
+        return { state: { ...s, drag }, cmds: [] }
       }
       const port = hitPort(ctx.layout, ctx.catalog, w)
       if (port) return { state: { ...s, drag: { kind: 'wire', from: port, at: w } }, cmds: [] }
@@ -116,8 +123,12 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
       }
       if (d.kind === 'wire') return { state: { ...s, hover, drag: { ...d, at: w } }, cmds: [] }
       if (d.kind === 'via') {
-        const at = { x: snap(w.x, ctx.snap), y: snap(w.y, ctx.snap) }
-        return { state: { ...s, hover, drag: { ...d, at, moved: true } }, cmds: [] }
+        // A click with a little jitter is not a drag (it may be half of a double-click).
+        if (!d.moved && Math.hypot(ev.x - d.start.x, ev.y - d.start.y) < DRAG_START) return { state: { ...s, hover }, cmds: [] }
+        const l = ctx.layout.links.find((q) => q.id === d.link)
+        if (!l) return { state: { ...s, hover }, cmds: [] }
+        const [x, y] = placeVia(l, d.index, { x: w.x + d.grab.x, y: w.y + d.grab.y }, ctx.snap)
+        return { state: { ...s, hover, drag: { ...d, at: { x, y }, moved: true } }, cmds: [] }
       }
       if (d.kind === 'pan') {
         const cam = { ...s.camera, x: s.camera.x + ev.x - d.last.x, y: s.camera.y + ev.y - d.last.y }
@@ -175,6 +186,10 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
         const via = (sel.via ?? []).filter((_, i) => i !== vi)
         return { state: { ...s, drag: { kind: 'none' } }, cmds: [{ cmd: 'route', link: sel.id, via }] }
       }
+      // Same order as a press: a port or a part wins over the line beneath it.
+      if (hitPort(ctx.layout, ctx.catalog, w)) return none
+      const onNode = hitNode(ctx.layout, ctx.catalog, w)
+      if (onNode) return { state: { ...s, selection: { node: onNode } }, cmds: [] }
       const id = hitLink(ctx.layout, w)
       const l = id ? ctx.layout.links.find((q) => q.id === id) : undefined
       if (!l) return none

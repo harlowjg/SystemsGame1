@@ -189,3 +189,28 @@ export function portLabel(p: PortDef): string {
     p.kind === 'cable' ? (p.volts ? `${p.volts} V cable` : 'cable') : p.kind === 'data' ? 'data' : [p.accepts.join('/'), p.kind].filter(Boolean).join(' ')
   return `${p.id} · ${what} ${p.dir}`
 }
+
+/**
+ * Where a dragged bend point lands. On each axis it first lines up with a neighbour within reach
+ * (the previous and next bend points, or the line's ends and stubs): machine ports sit off the
+ * grid, and a run should still go straight into them. Otherwise it snaps to the grid (when on).
+ */
+export function placeVia(link: LayoutLink, index: number, raw: Pt, snapOn?: boolean): [number, number] {
+  const v = link.via ?? []
+  const p = link.path
+  const n = p.length
+  const near: [number, number][] = [
+    ...(index > 0 ? [v[index - 1]] : [[p[0], p[1]] as [number, number], [p[2], p[3]] as [number, number]]),
+    ...(index < v.length - 1 ? [v[index + 1]] : [[p[n - 2], p[n - 1]] as [number, number], [p[n - 4], p[n - 3]] as [number, number]])
+  ]
+  const reach = snapOn ? GRID / 2 : 4
+  const axis = (val: number, k: 0 | 1): number => {
+    let best: number | undefined
+    for (const q of near) {
+      if (q[k] === undefined || !Number.isFinite(q[k])) continue
+      if (Math.abs(q[k] - val) <= reach && (best === undefined || Math.abs(q[k] - val) < Math.abs(best - val))) best = q[k]
+    }
+    return best ?? snap(val, snapOn)
+  }
+  return [axis(raw.x, 0), axis(raw.y, 1)]
+}
