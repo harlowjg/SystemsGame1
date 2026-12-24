@@ -1,0 +1,347 @@
+[
+ {
+  "cmd": "place",
+  "id": "$sol0",
+  "kind": "solar",
+  "x": 0,
+  "y": 0
+ },
+ {
+  "cmd": "place",
+  "id": "$sol1",
+  "kind": "solar",
+  "x": 0,
+  "y": 100
+ },
+ {
+  "cmd": "place",
+  "id": "$sol2",
+  "kind": "solar",
+  "x": 0,
+  "y": 200
+ },
+ {
+  "cmd": "place",
+  "id": "$sol3",
+  "kind": "solar",
+  "x": 0,
+  "y": 300
+ },
+ {
+  "cmd": "place",
+  "id": "$wind0",
+  "kind": "wind",
+  "x": 0,
+  "y": 420
+ },
+ {
+  "cmd": "place",
+  "id": "$wind1",
+  "kind": "wind",
+  "x": 0,
+  "y": 520
+ },
+ {
+  "cmd": "place",
+  "id": "$c12",
+  "kind": "conv-12-48",
+  "x": 200,
+  "y": 140
+ },
+ {
+  "cmd": "place",
+  "id": "$c24",
+  "kind": "conv-24-48",
+  "x": 200,
+  "y": 460
+ },
+ {
+  "cmd": "place",
+  "id": "$bat",
+  "kind": "battery",
+  "x": 400,
+  "y": 300
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$sol0",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$c12",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$sol1",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$c12",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$sol2",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$c12",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$sol3",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$c12",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$wind0",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$c24",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$wind1",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$c24",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$c12",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$bat",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$c24",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$bat",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "place",
+  "id": "$src",
+  "kind": "hematite-source",
+  "x": 600,
+  "y": 40
+ },
+ {
+  "cmd": "place",
+  "id": "$sm",
+  "kind": "smelter",
+  "x": 800,
+  "y": 40
+ },
+ {
+  "cmd": "place",
+  "id": "$tfe",
+  "kind": "tank-fe",
+  "x": 1000,
+  "y": 0
+ },
+ {
+  "cmd": "place",
+  "id": "$press",
+  "kind": "press",
+  "x": 1200,
+  "y": 0
+ },
+ {
+  "cmd": "place",
+  "id": "$asm",
+  "kind": "assembler",
+  "x": 1420,
+  "y": 0
+ },
+ {
+  "cmd": "place",
+  "id": "$crate",
+  "kind": "crate",
+  "x": 1640,
+  "y": 0
+ },
+ {
+  "cmd": "place",
+  "id": "$rd",
+  "kind": "readout",
+  "x": 420,
+  "y": 120
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bat",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$src",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bat",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$sm",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bat",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$press",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bat",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$asm",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bat",
+   "port": "pout"
+  },
+  "to": {
+   "node": "$rd",
+   "port": "pin"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$src",
+   "port": "out"
+  },
+  "to": {
+   "node": "$sm",
+   "port": "in"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$sm",
+   "port": "out_fe"
+  },
+  "to": {
+   "node": "$tfe",
+   "port": "in"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$tfe",
+   "port": "out"
+  },
+  "to": {
+   "node": "$press",
+   "port": "in"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$press",
+   "port": "out"
+  },
+  "to": {
+   "node": "$asm",
+   "port": "in"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$asm",
+   "port": "out"
+  },
+  "to": {
+   "node": "$crate",
+   "port": "in"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bat",
+   "port": "d"
+  },
+  "to": {
+   "node": "$rd",
+   "port": "din"
+  }
+ },
+ {
+  "cmd": "clip",
+  "node": "$press",
+  "module": "line-controller"
+ },
+ {
+  "cmd": "set",
+  "node": "$press",
+  "knob": "hold_full",
+  "value": 1,
+  "module": true
+ },
+ {
+  "cmd": "clip",
+  "node": "$asm",
+  "module": "line-controller"
+ },
+ {
+  "cmd": "set",
+  "node": "$asm",
+  "knob": "hold_full",
+  "value": 1,
+  "module": true
+ }
+]

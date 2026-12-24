@@ -2,6 +2,10 @@
 # Sides: energy/material in = left, out = right; data in = top, out = bottom.
 # Every kind with a data output "d" also gets a "channel" knob (added by the loader).
 # Slice power is scaled down on purpose (spec section 8, "Slice tuning").
+# Tuned 2026-12-23 with systems-cli (cli/scripts/slice-line.json): 4 solar + 2 wind + this battery
+# carry ~608 W of machines through the night (battery low point ~38%); the line ships ~912 frames
+# per game day against a goal of 800 (core/src/snapshot.rs SLICE_GOAL). Wear: 0.5% per game hour
+# (core/src/machine.rs WEAR_PER_HOUR). Note: a 1000 kg O tank fills in ~8 game hours at 2.1 kg/min.
 
 [[kind]]
 kind = "solar"

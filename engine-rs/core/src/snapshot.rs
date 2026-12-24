@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Frames to ship in the slice (tuned in Task 11).
-pub const SLICE_GOAL: f64 = 1200.0;
+pub const SLICE_GOAL: f64 = 800.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Goal {

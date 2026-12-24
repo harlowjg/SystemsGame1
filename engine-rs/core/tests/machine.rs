@@ -1,7 +1,7 @@
 mod common;
 use common::*;
 use sg_core::error::ErrorCode;
-use sg_core::machine::{efficiency, update_states_and_wear, MState};
+use sg_core::machine::{efficiency, update_states_and_wear, MState, WEAR_PER_HOUR};
 use sg_core::world::World;
 
 const DT: f64 = 3.0;
@@ -24,7 +24,7 @@ fn wear_base_rate() {
     let m = machine(&mut w);
     assert_eq!(w.nodes[&m].st.dur, 1.0);
     hour(&mut w);
-    assert!((w.nodes[&m].st.dur - 0.98).abs() < 1e-9);
+    assert!((w.nodes[&m].st.dur - (1.0 - WEAR_PER_HOUR)).abs() < 1e-9);
     assert_eq!(w.nodes[&m].st.state, MState::Running);
 }
 
@@ -34,7 +34,7 @@ fn wear_blocked_double() {
     let m = machine(&mut w);
     w.nodes.get_mut(&m).unwrap().st.blocked = true;
     hour(&mut w);
-    assert!((w.nodes[&m].st.dur - 0.96).abs() < 1e-9);
+    assert!((w.nodes[&m].st.dur - (1.0 - 2.0 * WEAR_PER_HOUR)).abs() < 1e-9);
     assert_eq!(w.nodes[&m].st.state, MState::Blocked);
 }
 
@@ -46,7 +46,7 @@ fn wear_blocked_lowpower_triple() {
     st.blocked = true;
     st.power_r = 0.5;
     hour(&mut w);
-    assert!((w.nodes[&m].st.dur - 0.94).abs() < 1e-9);
+    assert!((w.nodes[&m].st.dur - (1.0 - 3.0 * WEAR_PER_HOUR)).abs() < 1e-9);
     assert_eq!(w.nodes[&m].st.state, MState::LowPower);
 }
 
@@ -65,6 +65,7 @@ fn broken_stops_at_zero() {
     let mut w = world();
     let m = machine(&mut w);
     w.nodes.get_mut(&m).unwrap().st.dur = 0.0001;
+    hour(&mut w);
     hour(&mut w);
     assert_eq!(w.nodes[&m].st.dur, 0.0);
     assert_eq!(w.nodes[&m].st.state, MState::Broken);

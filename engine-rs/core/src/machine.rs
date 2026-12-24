@@ -5,7 +5,7 @@ use crate::world::{Node, World};
 use serde::{Deserialize, Serialize};
 
 /// Durability lost per game hour while running, before multipliers.
-pub const WEAR_PER_HOUR: f64 = 0.02;
+pub const WEAR_PER_HOUR: f64 = 0.005;
 pub const REPAIR_FE_KG: f64 = 5.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
