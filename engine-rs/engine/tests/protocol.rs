@@ -19,20 +19,28 @@ fn connect(s: &mut Session, a: &str, ap: &str, b: &str, bp: &str) -> Value {
     first(s, json!({"cmd":"connect","id":"c","from":{"node":a,"port":ap},"to":{"node":b,"port":bp}}))
 }
 
-/// solar ×2 → 12→48 V → battery → source → smelter → Fe tank.
+fn ok(r: Value) {
+    assert_eq!(r["type"], "ack", "{r}");
+}
+
+/// solar ×2 → bus → 12→48 V → battery → bus → source → smelter → Fe tank.
 fn small_line(s: &mut Session) {
     let c = place(s, "conv-12-48", 0.0);
+    let b12 = place(s, "bus-12", 100.0);
+    ok(connect(s, &b12, "out1", &c, "pin"));
     for i in 0..2 {
         let p = place(s, "solar", 200.0 * i as f64);
-        connect(s, &p, "pout", &c, "pin");
+        ok(connect(s, &p, "pout", &b12, &format!("in{}", i + 1)));
     }
     let b = place(s, "battery", 400.0);
-    connect(s, &c, "pout", &b, "pin");
+    ok(connect(s, &c, "pout", &b, "pin"));
     let src = place(s, "hematite-source", 600.0);
     let sm = place(s, "smelter", 800.0);
     let t = place(s, "tank-fe", 1000.0);
-    connect(s, &b, "pout", &src, "pin");
-    connect(s, &b, "pout", &sm, "pin");
+    let b48 = place(s, "bus-48", 500.0);
+    ok(connect(s, &b, "pout", &b48, "in1"));
+    ok(connect(s, &b48, "out1", &src, "pin"));
+    ok(connect(s, &b48, "out2", &sm, "pin"));
     connect(s, &src, "out", &sm, "in");
     connect(s, &sm, "out_fe", &t, "in");
 }

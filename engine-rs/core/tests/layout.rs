@@ -50,11 +50,75 @@ fn connect_twice_same_port_refused() {
 }
 
 #[test]
-fn cable_ports_take_many_cables() {
+fn cable_port_takes_one_cable() {
     let mut w = world();
     let (s1, s2, c) = (at(&mut w, "solar"), at(&mut w, "solar"), at(&mut w, "conv-12-48"));
     wire(&mut w, s1, "pout", c, "pin");
-    assert!(w.connect(pr(s2, "pout"), pr(c, "pin")).is_ok());
+    let e = w.connect(pr(s2, "pout"), pr(c, "pin")).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Refused);
+    assert!(e.message.contains("already connected"), "{}", e.message);
+}
+
+#[test]
+fn bus_bar_joins_taps() {
+    let mut w = world();
+    let bus = at(&mut w, "bus-12");
+    let c = at(&mut w, "conv-12-48");
+    let mut panels = vec![];
+    for i in 1..=4 {
+        let s = at(&mut w, "solar");
+        wire(&mut w, s, "pout", bus, &format!("in{i}"));
+        panels.push(s);
+    }
+    wire(&mut w, bus, "out1", c, "pin");
+    let nets = w.cable_nets_with(None);
+    let net = nets.net_of[&(c, "pin".to_string())];
+    for s in panels {
+        assert_eq!(nets.net_of[&(s, "pout".to_string())], net);
+    }
+}
+
+#[test]
+fn bus_bars_have_taps_and_voltage() {
+    let w = world();
+    for (kind, v) in [("bus-12", 12), ("bus-24", 24), ("bus-48", 48)] {
+        let def = w.catalog.get(kind).unwrap();
+        for i in 1..=4 {
+            let p = def.port(&format!("in{i}")).unwrap();
+            assert_eq!((p.volts, p.dir), (Some(v), sg_core::catalog::Dir::In));
+        }
+        for i in 1..=6 {
+            let p = def.port(&format!("out{i}")).unwrap();
+            assert_eq!((p.volts, p.dir), (Some(v), sg_core::catalog::Dir::Out));
+        }
+        assert!(def.params.get("watts").is_none());
+    }
+}
+
+#[test]
+fn bus_voltage_checked() {
+    let mut w = world();
+    let (bus, c) = (at(&mut w, "bus-12"), at(&mut w, "conv-24-48"));
+    assert_eq!(w.connect(pr(bus, "out1"), pr(c, "pin")).unwrap_err().code, ErrorCode::Refused);
+}
+
+#[test]
+fn old_multi_cable_save_still_runs() {
+    let mut w = world();
+    let (s1, s2, c) = (at(&mut w, "solar"), at(&mut w, "solar"), at(&mut w, "conv-12-48"));
+    let l = wire(&mut w, s1, "pout", c, "pin");
+    // A save from before one-cable-per-port: a second cable on the same port.
+    let mut extra = w.links[&l].clone();
+    extra.id = sg_core::ids::LinkId(w.next_link);
+    extra.from = pr(s2, "pout");
+    w.next_link += 1;
+    w.links.insert(extra.id, extra);
+    let mut b = World::load_json(&w.save_json()).unwrap();
+    for _ in 0..200 {
+        b.step();
+    }
+    let nets = b.cable_nets_with(None);
+    assert_eq!(nets.net_of[&(s2, "pout".to_string())], nets.net_of[&(c, "pin".to_string())]);
 }
 
 #[test]

@@ -228,12 +228,12 @@ impl World {
                 tp.accepts.join("/")
             )));
         }
-        // Cable ports are terminals and take many cables; data outputs fan out.
-        let single = |k: LinkKind| k != LinkKind::Cable;
-        if single(fp.kind) && fp.kind != LinkKind::Data && self.link_at(&from).is_some() {
+        // One link per port (fan-in and fan-out of power go through a bus bar);
+        // only data outputs fan out.
+        if fp.kind != LinkKind::Data && self.link_at(&from).is_some() {
             return Err(SimError::refused(format!("{}.{} is already connected", from.node, from.port)));
         }
-        if single(tp.kind) && self.link_at(&to).is_some() {
+        if self.link_at(&to).is_some() {
             return Err(SimError::refused(format!("{}.{} is already connected", to.node, to.port)));
         }
         if fp.kind == LinkKind::Cable && self.converter_cycle_with(&from, &to) {

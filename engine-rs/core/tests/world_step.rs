@@ -120,3 +120,17 @@ fn load_rejects_bad_content() {
     }
     assert!(World::load_json(&good.to_string()).is_ok());
 }
+
+#[test]
+fn bus_reports_net_use() {
+    let mut w = world();
+    slice_line(&mut w);
+    run(&mut w, 400);
+    let bus = w.nodes.values().find(|n| n.kind == "bus-48").unwrap().id;
+    let nets = w.cable_nets();
+    let net = nets.net_of[&(bus, "in1".to_string())] as u32;
+    let use_w = w.nets.iter().find(|n| n.id == net).unwrap().w_use;
+    assert!(use_w > 0.0);
+    let r = sg_core::control::readouts(&w, bus);
+    assert_eq!(r.get("w").copied(), Some(use_w));
+}

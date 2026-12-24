@@ -21,6 +21,45 @@ pub fn wire(w: &mut World, a: NodeId, ap: &str, b: NodeId, bp: &str) -> LinkId {
     w.connect(pr(a, ap), pr(b, bp)).unwrap()
 }
 
+fn bus_for(w: &World, a: NodeId, ap: &str) -> String {
+    let v = w.kind_of(a).unwrap().port(ap).unwrap().volts.unwrap();
+    format!("bus-{v}")
+}
+
+/// Several power outputs into one input through a bus bar (chained past 4 sources).
+pub fn gather(w: &mut World, sources: &[(NodeId, &str)], b: NodeId, bp: &str) -> NodeId {
+    let bus = at(w, &bus_for(w, b, bp));
+    wire(w, bus, "out1", b, bp);
+    if sources.len() <= 4 {
+        for (i, (s, sp)) in sources.iter().enumerate() {
+            wire(w, *s, sp, bus, &format!("in{}", i + 1));
+        }
+    } else {
+        for (i, (s, sp)) in sources[..3].iter().enumerate() {
+            wire(w, *s, sp, bus, &format!("in{}", i + 1));
+        }
+        gather(w, &sources[3..], bus, "in4");
+    }
+    bus
+}
+
+/// One power output out to several inputs through a bus bar (chained past 6 targets).
+pub fn fan_out(w: &mut World, a: NodeId, ap: &str, targets: &[(NodeId, &str)]) -> NodeId {
+    let bus = at(w, &bus_for(w, a, ap));
+    wire(w, a, ap, bus, "in1");
+    if targets.len() <= 6 {
+        for (i, (t, tp)) in targets.iter().enumerate() {
+            wire(w, bus, &format!("out{}", i + 1), *t, tp);
+        }
+    } else {
+        for (i, (t, tp)) in targets[..5].iter().enumerate() {
+            wire(w, bus, &format!("out{}", i + 1), *t, tp);
+        }
+        fan_out(w, bus, "out6", &targets[5..]);
+    }
+    bus
+}
+
 /// Mark a node as fully powered without solving the grid (flow/item unit tests).
 pub fn power_on(w: &mut World, id: NodeId) {
     w.nodes.get_mut(&id).unwrap().st.power_r = 1.0;
@@ -54,21 +93,14 @@ pub struct Line {
 /// line controllers with "hold when full" on the press and the assembler.
 pub fn slice_line(w: &mut World) -> Line {
     let (c12, c24, battery) = (at(w, "conv-12-48"), at(w, "conv-24-48"), at(w, "battery"));
-    for _ in 0..4 {
-        let s = at(w, "solar");
-        wire(w, s, "pout", c12, "pin");
-    }
-    for _ in 0..2 {
-        let t = at(w, "wind");
-        wire(w, t, "pout", c24, "pin");
-    }
-    wire(w, c12, "pout", battery, "pin");
-    wire(w, c24, "pout", battery, "pin");
+    let solar: Vec<NodeId> = (0..4).map(|_| at(w, "solar")).collect();
+    let wind: Vec<NodeId> = (0..2).map(|_| at(w, "wind")).collect();
+    gather(w, &solar.iter().map(|&s| (s, "pout")).collect::<Vec<_>>(), c12, "pin");
+    gather(w, &wind.iter().map(|&t| (t, "pout")).collect::<Vec<_>>(), c24, "pin");
+    gather(w, &[(c12, "pout"), (c24, "pout")], battery, "pin");
     let (source, smelter, tank_fe, tank_o) = (at(w, "hematite-source"), at(w, "smelter"), at(w, "tank-fe"), at(w, "tank-o"));
     let (press, assembler, crate_, readout) = (at(w, "press"), at(w, "assembler"), at(w, "crate"), at(w, "readout"));
-    for m in [source, smelter, press, assembler, readout] {
-        wire(w, battery, "pout", m, "pin");
-    }
+    fan_out(w, battery, "pout", &[source, smelter, press, assembler, readout].map(|m| (m, "pin")));
     wire(w, source, "out", smelter, "in");
     wire(w, smelter, "out_fe", tank_fe, "in");
     wire(w, smelter, "out_o", tank_o, "in");

@@ -16,8 +16,7 @@ fn balanced_net_full_voltage() {
     w.set_env_override(0.0, 0.25);
     let (wt, c, r, src) = (at(&mut w, "wind"), at(&mut w, "conv-24-48"), at(&mut w, "readout"), at(&mut w, "hematite-source"));
     wire(&mut w, wt, "pout", c, "pin");
-    wire(&mut w, c, "pout", r, "pin");
-    wire(&mut w, c, "pout", src, "pin");
+    fan_out(&mut w, c, "pout", &[(r, "pin"), (src, "pin")]);
     let nets = sg_core::power::solve(&mut w, DT);
     let n = net_of(&nets, &w, src);
     assert_eq!(n.r, 1.0);
@@ -33,8 +32,7 @@ fn brownout_shared_evenly() {
     w.set_env_override(0.0, 0.0);
     let (wt, c, sm, src) = (at(&mut w, "wind"), at(&mut w, "conv-24-48"), at(&mut w, "smelter"), at(&mut w, "hematite-source"));
     wire(&mut w, wt, "pout", c, "pin");
-    wire(&mut w, c, "pout", sm, "pin");
-    wire(&mut w, c, "pout", src, "pin");
+    fan_out(&mut w, c, "pout", &[(sm, "pin"), (src, "pin")]);
     let nets = sg_core::power::solve(&mut w, DT);
     let n = net_of(&nets, &w, sm);
     assert!((n.r - 0.38).abs() < 1e-6, "r = {}", n.r);
@@ -71,8 +69,7 @@ fn battery_empty_stops_everything() {
     assert!((n.v - 40.8).abs() < 1e-9);
     assert_eq!(w.nodes[&sm].st.watts, 0.0);
     let (s1, s2, c) = (at(&mut w, "solar"), at(&mut w, "solar"), at(&mut w, "conv-12-48"));
-    wire(&mut w, s1, "pout", c, "pin");
-    wire(&mut w, s2, "pout", c, "pin");
+    gather(&mut w, &[(s1, "pout"), (s2, "pout")], c, "pin");
     wire(&mut w, c, "pout", b, "pin");
     w.set_env_override(1.0, 0.0);
     let nets = sg_core::power::solve(&mut w, DT);
@@ -85,12 +82,10 @@ fn surplus_charges_battery_capped() {
     w.set_env_override(0.0, 1.0);
     let b = at(&mut w, "battery");
     let (c1, c2) = (at(&mut w, "conv-24-48"), at(&mut w, "conv-24-48"));
-    for i in 0..7 {
-        let wt = at(&mut w, "wind");
-        wire(&mut w, wt, "pout", if i < 4 { c1 } else { c2 }, "pin");
-    }
-    wire(&mut w, c1, "pout", b, "pin");
-    wire(&mut w, c2, "pout", b, "pin");
+    let winds: Vec<_> = (0..7).map(|_| (at(&mut w, "wind"), "pout")).collect();
+    gather(&mut w, &winds[..4], c1, "pin");
+    gather(&mut w, &winds[4..], c2, "pin");
+    gather(&mut w, &[(c1, "pout"), (c2, "pout")], b, "pin");
     sg_core::power::solve(&mut w, DT);
     let gained = w.nodes[&b].st.batt_wh - 1200.0;
     assert!((gained - 1000.0 * DT / 3600.0).abs() < 1e-9, "gained {gained}");
@@ -101,16 +96,10 @@ fn converter_capped_at_1kw() {
     let mut w = world();
     w.set_env_override(0.0, 1.0);
     let c = at(&mut w, "conv-24-48");
-    for _ in 0..5 {
-        let wt = at(&mut w, "wind");
-        wire(&mut w, wt, "pout", c, "pin");
-    }
-    let mut sm = vec![];
-    for _ in 0..8 {
-        let s = at(&mut w, "smelter");
-        wire(&mut w, c, "pout", s, "pin");
-        sm.push(s);
-    }
+    let winds: Vec<_> = (0..5).map(|_| (at(&mut w, "wind"), "pout")).collect();
+    gather(&mut w, &winds, c, "pin");
+    let sm: Vec<_> = (0..8).map(|_| at(&mut w, "smelter")).collect();
+    fan_out(&mut w, c, "pout", &sm.iter().map(|&s| (s, "pin")).collect::<Vec<_>>());
     let nets = sg_core::power::solve(&mut w, DT);
     let n = net_of(&nets, &w, sm[0]);
     assert!(n.w_gen <= 1000.0 + 1e-9);

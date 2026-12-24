@@ -56,3 +56,16 @@ fn tune_flag_applies() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("wear_per_hour"));
 }
+
+/// The reference line rewired through bus bars gives the slice's numbers exactly
+/// (recorded from the pre-bus-bar script, 24 game hours).
+#[test]
+fn rewired_line_same_numbers() {
+    let (_, s) = run(SCRIPT, 24);
+    assert_eq!(s["errors"], 0, "{s}");
+    assert_eq!(s["frames_shipped"].as_f64().unwrap(), 912.0, "{s}");
+    assert!((s["battery_min_pct"].as_f64().unwrap() - 38.478).abs() < 1e-6, "{s}");
+    assert!((s["energy_gen_wh"].as_f64().unwrap() - 17669.644).abs() < 1e-6, "{s}");
+    assert!((s["energy_use_wh"].as_f64().unwrap() - 13512.875).abs() < 1e-6, "{s}");
+    assert!((s["wear_avg"].as_f64().unwrap() - 0.13).abs() < 1e-6, "{s}");
+}

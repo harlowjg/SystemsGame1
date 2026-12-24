@@ -45,22 +45,43 @@
   "cmd": "place",
   "id": "$c12",
   "kind": "conv-12-48",
-  "x": 200,
+  "x": 260,
   "y": 140
  },
  {
   "cmd": "place",
   "id": "$c24",
   "kind": "conv-24-48",
-  "x": 200,
+  "x": 260,
   "y": 460
  },
  {
   "cmd": "place",
   "id": "$bat",
   "kind": "battery",
-  "x": 400,
+  "x": 540,
   "y": 300
+ },
+ {
+  "cmd": "place",
+  "id": "$bus12",
+  "kind": "bus-12",
+  "x": 160,
+  "y": 70
+ },
+ {
+  "cmd": "place",
+  "id": "$bus24",
+  "kind": "bus-24",
+  "x": 160,
+  "y": 400
+ },
+ {
+  "cmd": "place",
+  "id": "$bus48",
+  "kind": "bus-48",
+  "x": 420,
+  "y": 220
  },
  {
   "cmd": "connect",
@@ -69,8 +90,8 @@
    "port": "pout"
   },
   "to": {
-   "node": "$c12",
-   "port": "pin"
+   "node": "$bus12",
+   "port": "in1"
   }
  },
  {
@@ -80,8 +101,8 @@
    "port": "pout"
   },
   "to": {
-   "node": "$c12",
-   "port": "pin"
+   "node": "$bus12",
+   "port": "in2"
   }
  },
  {
@@ -91,8 +112,8 @@
    "port": "pout"
   },
   "to": {
-   "node": "$c12",
-   "port": "pin"
+   "node": "$bus12",
+   "port": "in3"
   }
  },
  {
@@ -100,6 +121,17 @@
   "from": {
    "node": "$sol3",
    "port": "pout"
+  },
+  "to": {
+   "node": "$bus12",
+   "port": "in4"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bus12",
+   "port": "out1"
   },
   "to": {
    "node": "$c12",
@@ -113,8 +145,8 @@
    "port": "pout"
   },
   "to": {
-   "node": "$c24",
-   "port": "pin"
+   "node": "$bus24",
+   "port": "in1"
   }
  },
  {
@@ -122,6 +154,17 @@
   "from": {
    "node": "$wind1",
    "port": "pout"
+  },
+  "to": {
+   "node": "$bus24",
+   "port": "in2"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bus24",
+   "port": "out1"
   },
   "to": {
    "node": "$c24",
@@ -135,8 +178,8 @@
    "port": "pout"
   },
   "to": {
-   "node": "$bat",
-   "port": "pin"
+   "node": "$bus48",
+   "port": "in1"
   }
  },
  {
@@ -144,6 +187,17 @@
   "from": {
    "node": "$c24",
    "port": "pout"
+  },
+  "to": {
+   "node": "$bus48",
+   "port": "in2"
+  }
+ },
+ {
+  "cmd": "connect",
+  "from": {
+   "node": "$bus48",
+   "port": "out6"
   },
   "to": {
    "node": "$bat",
@@ -196,14 +250,14 @@
   "cmd": "place",
   "id": "$rd",
   "kind": "readout",
-  "x": 420,
+  "x": 540,
   "y": 120
  },
  {
   "cmd": "connect",
   "from": {
-   "node": "$bat",
-   "port": "pout"
+   "node": "$bus48",
+   "port": "out1"
   },
   "to": {
    "node": "$src",
@@ -213,8 +267,8 @@
  {
   "cmd": "connect",
   "from": {
-   "node": "$bat",
-   "port": "pout"
+   "node": "$bus48",
+   "port": "out2"
   },
   "to": {
    "node": "$sm",
@@ -224,8 +278,8 @@
  {
   "cmd": "connect",
   "from": {
-   "node": "$bat",
-   "port": "pout"
+   "node": "$bus48",
+   "port": "out3"
   },
   "to": {
    "node": "$press",
@@ -235,8 +289,8 @@
  {
   "cmd": "connect",
   "from": {
-   "node": "$bat",
-   "port": "pout"
+   "node": "$bus48",
+   "port": "out4"
   },
   "to": {
    "node": "$asm",
@@ -246,8 +300,8 @@
  {
   "cmd": "connect",
   "from": {
-   "node": "$bat",
-   "port": "pout"
+   "node": "$bus48",
+   "port": "out5"
   },
   "to": {
    "node": "$rd",

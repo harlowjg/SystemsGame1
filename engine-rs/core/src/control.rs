@@ -204,6 +204,12 @@ pub fn readouts(world: &World, id: NodeId) -> BTreeMap<String, f64> {
         "switch" => {
             r.insert("on".into(), n.knobs["on"]);
         }
+        k if k.starts_with("bus-") => {
+            // Power passing through: the bar's network's use this tick.
+            let net = world.cable_nets().net_of.get(&(id, "in1".to_string())).copied();
+            let used = net.and_then(|i| world.nets.iter().find(|s| s.id == i as u32)).map_or(0.0, |s| s.w_use);
+            r.insert("w".into(), used);
+        }
         k if is_machine(k) => {
             r.insert("state".into(), st.state.code());
             r.insert("w".into(), st.watts);
