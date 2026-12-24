@@ -60,6 +60,20 @@ impl World {
                 }
             }
         }
+        for (id, l) in &self.loose {
+            if l.id != *id || self.links.contains_key(id) {
+                return Err(format!("set-aside line {id} is stored as {} or also a link", l.id));
+            }
+            if id.0 >= self.next_link {
+                return Err(format!("next_link {} is not above {id}", self.next_link));
+            }
+            for end in [&l.from, &l.to].into_iter().filter_map(|e| e.port()) {
+                let n = self.nodes.get(&end.node).ok_or(format!("{id} ends on missing node {}", end.node))?;
+                if self.catalog.get(&n.kind).and_then(|k| k.port(&end.port)).is_none() {
+                    return Err(format!("{id} ends on missing port {}.{}", end.node, end.port));
+                }
+            }
+        }
         Ok(())
     }
 }

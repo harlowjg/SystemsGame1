@@ -72,6 +72,11 @@ fn port_field(o: &Map<String, Value>, k: &str) -> Result<PortRef, SimError> {
     Ok(PortRef { node: node_field(p, "node")?, port: str_field(p, "port")?.to_string() })
 }
 
+fn end_field(o: &Map<String, Value>) -> Result<sg_core::loose::EndName, SimError> {
+    let s = str_field(o, "end")?;
+    sg_core::loose::EndName::parse(s).ok_or_else(|| bad(format!("end must be \"from\" or \"to\", not {s:?}")))
+}
+
 fn io_err(e: std::io::Error) -> SimError {
     SimError::new(ErrorCode::Io, e.to_string())
 }
@@ -230,6 +235,18 @@ impl Session {
                 let mut d = changed();
                 d.reply.insert("node".into(), json!(n));
                 Ok(d)
+            }
+            "unplug" => {
+                let s = str_field(o, "link")?;
+                let link = LinkId::parse(s).ok_or_else(|| bad(format!("bad link id {s}")))?;
+                w.unplug(link, end_field(o)?, [num_field(o, "x")?, num_field(o, "y")?])?;
+                Ok(changed())
+            }
+            "plug" => {
+                let s = str_field(o, "link")?;
+                let link = LinkId::parse(s).ok_or_else(|| bad(format!("bad link id {s}")))?;
+                w.plug(link, end_field(o)?, port_field(o, "port")?)?;
+                Ok(changed())
             }
             "disconnect" => {
                 let s = str_field(o, "link")?;

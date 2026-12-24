@@ -243,3 +243,23 @@ fn splice_replies_node() {
     assert!(out[0]["node"].is_string(), "{}", out[0]);
     assert!(out.iter().any(|v| v["type"] == "layout"));
 }
+
+#[test]
+fn unplug_and_plug_round_trip() {
+    let mut s = Session::default();
+    first(&mut s, json!({"cmd":"new","id":"n","scenario":"sandbox"}));
+    let t = place(&mut s, "tank-fe", 0.0);
+    let p = place(&mut s, "press", 400.0);
+    let c = connect(&mut s, &t, "out", &p, "in");
+    let link = c["link"].as_str().unwrap().to_string();
+    let out = send(&mut s, json!({"cmd":"unplug","id":"u","link":link,"end":"to","x":300,"y":300}));
+    assert_eq!(out[0]["type"], "ack", "{}", out[0]);
+    let lay = out.iter().find(|v| v["type"] == "layout").unwrap();
+    assert!(lay["links"].as_array().unwrap().is_empty());
+    assert_eq!(lay["loose"][0]["to"], json!({"at":[300.0, 300.0]}));
+    let out = send(&mut s, json!({"cmd":"plug","id":"p","link":link,"end":"to","port":{"node":p,"port":"in"}}));
+    assert_eq!(out[0]["type"], "ack", "{}", out[0]);
+    let lay = out.iter().find(|v| v["type"] == "layout").unwrap();
+    assert_eq!(lay["links"].as_array().unwrap().len(), 1);
+    assert!(lay.get("loose").is_none(), "{lay}");
+}

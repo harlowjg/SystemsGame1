@@ -115,6 +115,9 @@ pub struct World {
     /// Last tick's power networks (recomputed every tick, not saved).
     #[serde(skip)]
     pub nets: Vec<crate::power::NetState>,
+    /// Set-aside lines (see `loose.rs`): saved, but outside `links` so they carry nothing.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub loose: BTreeMap<LinkId, crate::loose::LooseLine>,
 }
 
 /// Cable networks: each cable port ("terminal") belongs to one net.
@@ -156,7 +159,7 @@ impl World {
     }
 
     pub fn with_catalog(seed: u64, catalog: Catalog) -> World {
-        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default(), goals: vec![], tuning: crate::tuning::Tuning::default(), history: Default::default(), nets: vec![] }
+        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default(), goals: vec![], tuning: crate::tuning::Tuning::default(), history: Default::default(), nets: vec![], loose: BTreeMap::new() }
     }
 
     /// Replace the balance overrides: rebuild the catalog from the built-in
@@ -175,7 +178,7 @@ impl World {
         Ok(self.catalog.get(&n.kind).expect("placed kinds exist"))
     }
 
-    fn port_def(&self, r: &PortRef) -> Result<&PortDef, SimError> {
+    pub(crate) fn port_def(&self, r: &PortRef) -> Result<&PortDef, SimError> {
         self.kind_of(r.node)?
             .port(&r.port)
             .ok_or_else(|| SimError::not_found(format!("{} has no port {}", r.node, r.port)))
@@ -203,17 +206,27 @@ impl World {
         for l in touching {
             self.reroute(l);
         }
+        let loose: Vec<LinkId> = self.loose.values().filter(|l| l.touches(id)).map(|l| l.id).collect();
+        for l in loose {
+            let path = self.loose_path(&self.loose[&l]);
+            self.loose.get_mut(&l).unwrap().path = path;
+        }
         Ok(())
     }
 
     pub fn remove(&mut self, id: NodeId) -> Result<(), SimError> {
         self.nodes.remove(&id).ok_or_else(|| SimError::not_found(format!("no node {id}")))?;
         self.links.retain(|_, l| l.from.node != id && l.to.node != id);
+        self.loose.retain(|_, l| !l.touches(id));
         Ok(())
     }
 
     pub fn disconnect(&mut self, id: LinkId) -> Result<(), SimError> {
-        self.links.remove(&id).map(|_| ()).ok_or_else(|| SimError::not_found(format!("no link {id}")))
+        if self.links.remove(&id).is_some() || self.loose.remove(&id).is_some() {
+            Ok(())
+        } else {
+            Err(SimError::not_found(format!("no link {id}")))
+        }
     }
 
     pub fn set_knob(&mut self, id: NodeId, knob: &str, value: f64) -> Result<(), SimError> {
@@ -261,10 +274,10 @@ impl World {
         }
         // One link per port (fan-in and fan-out of power go through a bus bar);
         // only data outputs fan out.
-        if fp.kind != LinkKind::Data && self.link_at(&from).is_some() {
+        if fp.kind != LinkKind::Data && self.port_taken(&from) {
             return Err(SimError::refused(format!("{}.{} is already connected", from.node, from.port)));
         }
-        if self.link_at(&to).is_some() {
+        if self.port_taken(&to) {
             return Err(SimError::refused(format!("{}.{} is already connected", to.node, to.port)));
         }
         if fp.kind == LinkKind::Cable && self.converter_cycle_with(&from, &to) {
@@ -488,7 +501,7 @@ pub fn port_pos_in(def: &KindDef, x: f64, y: f64, port: &str) -> (f64, f64) {
     }
 }
 
-fn stub(p: (f64, f64), s: Side) -> (f64, f64) {
+pub(crate) fn stub(p: (f64, f64), s: Side) -> (f64, f64) {
     match s {
         Side::Left => (p.0 - STUB, p.1),
         Side::Right => (p.0 + STUB, p.1),

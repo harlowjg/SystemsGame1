@@ -6,6 +6,7 @@ pub mod flow;
 pub mod history;
 pub mod ids;
 pub mod items;
+pub mod loose;
 pub mod machine;
 pub mod power;
 pub mod save;

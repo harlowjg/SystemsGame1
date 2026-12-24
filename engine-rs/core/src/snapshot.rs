@@ -104,11 +104,27 @@ pub struct LayoutLink {
     pub via: Vec<[f64; 2]>,
 }
 
+/// A set-aside line: each end a port (`{"port":{node, port}}`) or a free point (`{"at":[x, y]}`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LayoutLoose {
+    pub id: LinkId,
+    pub kind: LinkKind,
+    pub from: crate::loose::End,
+    pub to: crate::loose::End,
+    pub path: Vec<f64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volts: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Layout {
     pub seq: u64,
     pub nodes: Vec<LayoutNode>,
     pub links: Vec<LayoutLink>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub loose: Vec<LayoutLoose>,
 }
 
 fn total2(m: &BTreeMap<String, BTreeMap<String, f64>>) -> f64 {
@@ -190,6 +206,11 @@ impl World {
                 items: l.items.iter().map(|i| (round1(i.pos), i.ty.clone())).collect(),
                 blocked: l.blocked,
             })
+            .chain(self.loose.values().filter(|l| l.kind == LinkKind::Belt).map(|l| BeltFrame {
+                id: l.id,
+                items: l.items.iter().map(|i| (round1(i.pos), i.ty.clone())).collect(),
+                blocked: false,
+            }))
             .collect();
         let pipes = self
             .links
@@ -240,6 +261,19 @@ impl World {
                     path: l.path.clone(),
                     length: l.length,
                     via: l.via.clone(),
+                })
+                .collect(),
+            loose: self
+                .loose
+                .values()
+                .map(|l| LayoutLoose {
+                    id: l.id,
+                    kind: l.kind,
+                    from: l.from.clone(),
+                    to: l.to.clone(),
+                    path: l.path.clone(),
+                    via: l.via.clone(),
+                    volts: l.volts,
                 })
                 .collect(),
         }
