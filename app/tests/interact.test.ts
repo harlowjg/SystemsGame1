@@ -207,3 +207,20 @@ describe('route editing', () => {
     expect(s.selection).toEqual({ link: 'l1' })
   })
 })
+
+describe('escape', () => {
+  it('escape_cancels_wire_drag', () => {
+    const { cmds, s } = run([
+      { type: 'down', x: 230, y: 95, button: 0 },
+      { type: 'key', x: 0, y: 0, button: 0, key: 'Escape' },
+      { type: 'up', x: 530, y: 95, button: 0 }
+    ])
+    expect(cmds).toEqual([])
+    expect(s.drag).toEqual({ kind: 'none' })
+  })
+
+  it('escape_clears_selection', () => {
+    const { s } = run([{ type: 'key', x: 0, y: 0, button: 0, key: 'Escape' }], { ...initialUi(), selection: { node: 'n1' } })
+    expect(s.selection).toEqual({})
+  })
+})

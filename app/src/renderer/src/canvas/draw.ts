@@ -1,7 +1,7 @@
 // Draws the factory from layout + frame. Every number drawn comes from the engine.
 import { fixed, readoutText } from '../panels/format'
 import type { BeltFrame, Catalog, Frame, KindDef, Layout, LayoutLink, NodeFrame } from '../protocol'
-import { GRID, hitLink, kindOf, pointAlong, portPos, type Pt } from './geometry'
+import { canAccept, GRID, hitLink, hitPort, kindOf, pointAlong, portLabel, portPos, type PortHit, type Pt } from './geometry'
 import type { UiState } from './interact'
 import { bandDash, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
 
@@ -253,6 +253,7 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
   const selLink = d.ui.selection.link ? d.layout.links.find((q) => q.id === d.ui.selection.link) : undefined
   if (selLink) drawHandles(ctx, selLink, drag.kind === 'via' && drag.link === selLink.id ? drag : undefined, cam.zoom)
   if (drag.kind === 'wire') {
+    drawTargets(ctx, d, drag.from, cam.zoom)
     const seg = [drag.from.at.x, drag.from.at.y, drag.at.x, drag.at.y]
     if (drag.from.def.kind === 'cable') {
       strokeCable(ctx, seg, drag.from.def.volts)
@@ -265,9 +266,37 @@ export function draw(ctx: CanvasRenderingContext2D, d: DrawInput): void {
       ctx.setLineDash([])
     }
   } else if (drag.kind === 'none') {
+    const port = hitPort(d.layout, d.catalog, d.ui.hover)
+    if (port) {
+      drawLabel(ctx, portLabel(port.def), d.ui.hover, cam.zoom)
+      return
+    }
     const id = hitLink(d.layout, d.ui.hover)
     const l = id ? d.layout.links.find((q) => q.id === id) : undefined
     if (l) drawLabel(ctx, linkLabel(l, d.frame, d.layout, d.catalog), d.ui.hover, cam.zoom)
+  }
+}
+
+/** While a wire is dragged: ports that would take it get a bright ring, the rest dim. */
+function drawTargets(ctx: CanvasRenderingContext2D, d: DrawInput, from: PortHit, zoom: number): void {
+  for (const n of d.layout.nodes) {
+    const def = kindOf(d.catalog, n.kind)
+    if (!def) continue
+    for (const p of def.ports) {
+      if (n.id === from.node && p.id === from.port) continue
+      const at = portPos(def, n, p.id)
+      ctx.beginPath()
+      if (canAccept(from, { node: n.id, port: p.id, def: p, at }, d.layout)) {
+        ctx.arc(at.x, at.y, 9, 0, Math.PI * 2)
+        ctx.strokeStyle = STYLE.hint.ok
+        ctx.lineWidth = 3 / Math.max(zoom, 0.5)
+        ctx.stroke()
+      } else {
+        ctx.arc(at.x, at.y, 7, 0, Math.PI * 2)
+        ctx.fillStyle = STYLE.hint.dim
+        ctx.fill()
+      }
+    }
   }
 }
 

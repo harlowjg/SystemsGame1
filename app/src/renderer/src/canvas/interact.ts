@@ -160,6 +160,7 @@ export function reduce(s: UiState, ev: PointerEv, ctx: Ctx): { state: UiState; c
         const cam = fitCamera(ctx, ctx.viewport.w, ctx.viewport.h)
         return cam ? { state: { ...s, camera: cam }, cmds: [] } : none
       }
+      if (ev.key === 'Escape') return { state: { ...s, drag: { kind: 'none' }, selection: {} }, cmds: [] }
       if (ev.key !== 'Delete' && ev.key !== 'Backspace') return none
       if (s.selection.node) return { state: { ...s, selection: {} }, cmds: [{ cmd: 'remove', node: s.selection.node }] }
       if (s.selection.link)

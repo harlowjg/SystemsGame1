@@ -13,6 +13,8 @@ export const STYLE = {
   bg: '#14151f',
   grid: '#1d2030',
   gridMinor: '#181a28',
+  /** Wire drag: rings on ports that would take the wire, a veil over the rest. */
+  hint: { ok: '#7dffb0', dim: 'rgba(20, 21, 31, 0.7)' },
   /** Bend-point handles on a selected line. */
   handle: { fill: '#f1eee3', stroke: '#1d1d1b' },
   node: { fill: '#23263a', border: '#4b5563', selected: '#ffffff', title: '#e5e7eb', text: '#cbd5e1', venting: '#fbbf24' },

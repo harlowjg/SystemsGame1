@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { hitLink, hitNode, hitPort, portPos } from '../src/renderer/src/canvas/geometry'
+import { canAccept, hitLink, hitNode, hitPort, kindOf, portLabel, portPos, type PortHit } from '../src/renderer/src/canvas/geometry'
+import type { Catalog, Layout, PortDef } from '../src/renderer/src/protocol'
 import { catalog, layout } from './fixtures/world'
 
 const cases = JSON.parse(readFileSync(join(__dirname, '../../fixtures/ports.json'), 'utf-8')) as {
@@ -26,5 +27,51 @@ describe('geometry', () => {
     expect(hitPort(layout, catalog, { x: 231, y: 96 })).toMatchObject({ node: 'n1', port: 'out' })
     expect(hitLink(layout, { x: 300, y: 112 })).toBe('l1')
     expect(hitLink(layout, { x: 300, y: 200 })).toBeNull()
+  })
+})
+
+describe('wiring hints', () => {
+  const port = (id: string, dir: 'in' | 'out', kind: PortDef['kind'], extra: Partial<PortDef> = {}): PortDef => ({ id, side: dir === 'in' ? 'left' : 'right', dir, kind, accepts: [], ...extra })
+  const cat: Catalog = {
+    ...catalog,
+    kinds: [
+      ...catalog.kinds,
+      { kind: 'bus-48', name: 'Bus', w: 60, h: 160, knobs: [], readouts: [], params: {}, ports: [port('out1', 'out', 'cable', { volts: 48 })] },
+      { kind: 'tank-o', name: 'O tank', w: 100, h: 80, knobs: [], readouts: [], params: {}, ports: [port('out', 'out', 'pipe', { accepts: ['O'] })] }
+    ]
+  }
+  const lay: Layout = {
+    ...layout,
+    nodes: [...layout.nodes, { id: 'b', kind: 'bus-48', x: 0, y: 300 }, { id: 's', kind: 'solar', x: 0, y: 500 }, { id: 't', kind: 'tank-o', x: 0, y: 700 }],
+    links: [
+      ...layout.links,
+      { id: 'l2', kind: 'data', from: { node: 'n1', port: 'd' }, to: { node: 'n2', port: 'run' }, path: [], length: 0 }
+    ]
+  }
+  const h = (node: string, p: string): PortHit => {
+    const n = lay.nodes.find((q) => q.id === node)!
+    const def = kindOf(cat, n.kind)!
+    return { node, port: p, def: def.ports.find((q) => q.id === p)!, at: { x: 0, y: 0 } }
+  }
+  const ok = (a: PortHit, b: PortHit): boolean => canAccept(a, b, lay)
+
+  it('can_accept_matches_rules', () => {
+    expect(ok(h('b', 'out1'), h('n1', 'pin'))).toBe(true)
+    expect(ok(h('n1', 'pin'), h('b', 'out1'))).toBe(true) // dragged from the input end
+    expect(ok(h('s', 'pout'), h('n1', 'pin'))).toBe(false) // 12 V into 48 V
+    expect(ok(h('b', 'out1'), h('n1', 'in'))).toBe(false) // cable into a pipe
+    expect(ok(h('t', 'out'), h('n1', 'in'))).toBe(false) // O into an Fe pipe
+    expect(ok(h('n1', 'out'), h('n2', 'out'))).toBe(false) // out to out
+    expect(ok(h('n1', 'pin'), h('n1', 'pin'))).toBe(false) // same port
+    expect(ok(h('n1', 'out'), h('n2', 'in'))).toBe(false) // both already linked by l1
+    expect(ok(h('n1', 'd'), h('n1', 'run'))).toBe(true) // a data output fans out
+    expect(ok(h('n1', 'd'), h('n2', 'run'))).toBe(false) // but an input takes one
+  })
+
+  it('port_label_text', () => {
+    expect(portLabel(h('n1', 'pin').def)).toBe('pin · 48 V cable in')
+    expect(portLabel(h('n1', 'in').def)).toBe('in · Fe pipe in')
+    expect(portLabel(h('n1', 'out').def)).toBe('out · plate belt out')
+    expect(portLabel(h('n1', 'd').def)).toBe('d · data out')
   })
 })

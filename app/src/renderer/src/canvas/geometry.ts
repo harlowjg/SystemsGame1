@@ -163,3 +163,29 @@ export function viaInsert(link: LayoutLink, p: Pt, snapOn?: boolean): { index: n
   const index = (link.via ?? []).filter((v) => arcOfVertex(link.path, v[0], v[1]) < n.arc).length
   return { index, point }
 }
+
+/**
+ * Whether the engine would take a connection between two ports, in either drag order: a hint
+ * for drawing only (the engine still decides, and explains a refusal). Mirrors World::connect:
+ * one output and one input, same kind, same volts for cables, a shared material, and one link
+ * per port except data outputs. The converter-loop rule is left to the engine.
+ */
+export function canAccept(a: PortHit, b: PortHit, layout: Layout): boolean {
+  if (a.node === b.node && a.port === b.port) return false
+  if (a.def.dir === b.def.dir) return false
+  const [out, inp] = a.def.dir === 'out' ? [a, b] : [b, a]
+  if (out.def.kind !== inp.def.kind) return false
+  if (out.def.kind === 'cable' && out.def.volts !== inp.def.volts) return false
+  if (out.def.accepts.length && inp.def.accepts.length && !out.def.accepts.some((m) => inp.def.accepts.includes(m))) return false
+  const linked = (h: PortHit): boolean =>
+    layout.links.some((l) => (l.from.node === h.node && l.from.port === h.port) || (l.to.node === h.node && l.to.port === h.port))
+  if (out.def.kind !== 'data' && linked(out)) return false
+  return !linked(inp)
+}
+
+/** Hover text for a port, e.g. "pin · 48 V cable in". */
+export function portLabel(p: PortDef): string {
+  const what =
+    p.kind === 'cable' ? (p.volts ? `${p.volts} V cable` : 'cable') : p.kind === 'data' ? 'data' : [p.accepts.join('/'), p.kind].filter(Boolean).join(' ')
+  return `${p.id} · ${what} ${p.dir}`
+}

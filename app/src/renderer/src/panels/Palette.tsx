@@ -20,7 +20,7 @@ export function Palette({ catalog }: { catalog: Catalog }): React.JSX.Element {
       {catalog.kinds.map((k) => item(k.name, { kind: k.kind }, k.kind))}
       <div className="panel-title">Modules</div>
       {catalog.modules.map((m) => item(m.name, { module: m.id }, m.id))}
-      <div className="hint">Drag onto the canvas. Drag from a port to a port to connect. Delete removes.</div>
+      <div className="hint">Drag onto the canvas. Drag from a port to a port to connect (ports that fit light up). Double-click a line to bend it. Delete removes, Esc cancels, G snaps to the grid, F fits the view.</div>
     </div>
   )
 }
