@@ -1,0 +1,266 @@
+# SystemsGame v3 slice catalog. Port ids are fixed by the plan (Task 1 table).
+# Sides: energy/material in = left, out = right; data in = top, out = bottom.
+# Every kind with a data output "d" also gets a "channel" knob (added by the loader).
+# Slice power is scaled down on purpose (spec section 8, "Slice tuning").
+
+[[kind]]
+kind = "solar"
+name = "Solar panel"
+w = 120
+h = 80
+params = { peak_w = 96 }
+ports = [
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 12 },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "w", label = "Power", unit = "W" }, { id = "a", label = "Current", unit = "A" } ]
+
+[[kind]]
+kind = "wind"
+name = "Wind turbine"
+w = 120
+h = 80
+params = { min_w = 120, max_w = 480 }
+ports = [
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 24 },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "w", label = "Power", unit = "W" }, { id = "a", label = "Current", unit = "A" } ]
+
+[[kind]]
+kind = "conv-12-48"
+name = "Converter 12→48 V"
+w = 120
+h = 80
+params = { max_w = 1000, eff = 0.95 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 12 },
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 48 },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "w", label = "Power out", unit = "W" }, { id = "a", label = "Current out", unit = "A" } ]
+
+[[kind]]
+kind = "conv-24-48"
+name = "Converter 24→48 V"
+w = 120
+h = 80
+params = { max_w = 1000, eff = 0.95 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 24 },
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 48 },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "w", label = "Power out", unit = "W" }, { id = "a", label = "Current out", unit = "A" } ]
+
+[[kind]]
+kind = "battery"
+name = "Battery 48 V"
+w = 120
+h = 80
+params = { wh = 2400, max_w = 1000, start_pct = 50 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 48 },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "pct", label = "Charge", unit = "%" }, { id = "w", label = "Flow (+ charging)", unit = "W" } ]
+
+[[kind]]
+kind = "hematite-source"
+name = "Hematite source"
+w = 120
+h = 80
+params = { watts = 50, kg_min = 10, buf_kg = 20 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "out", side = "right", dir = "out", kind = "pipe", accepts = ["hematite"] },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [
+  { id = "power", label = "Power", min = 0, max = 1, step = 1, default = 1 },
+  { id = "speed", label = "Speed", min = 0.25, max = 1, step = 0.25, default = 1 },
+]
+readouts = [
+  { id = "state", label = "State", unit = "" }, { id = "w", label = "Power", unit = "W" },
+  { id = "dur", label = "Durability", unit = "%" }, { id = "buf", label = "Output buffer", unit = "kg" },
+]
+
+[[kind]]
+kind = "smelter"
+name = "Smelter"
+w = 130
+h = 90
+params = { watts = 250, kg_min = 10, eff = 0.7, buf_kg = 20 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "in", side = "left", dir = "in", kind = "pipe", accepts = ["hematite"] },
+  { id = "out_fe", side = "right", dir = "out", kind = "pipe", accepts = ["Fe"] },
+  { id = "out_o", side = "right", dir = "out", kind = "pipe", accepts = ["O"] },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [
+  { id = "power", label = "Power", min = 0, max = 1, step = 1, default = 1 },
+  { id = "speed", label = "Speed", min = 0.25, max = 1, step = 0.25, default = 1 },
+]
+readouts = [
+  { id = "state", label = "State", unit = "" }, { id = "w", label = "Power", unit = "W" },
+  { id = "dur", label = "Durability", unit = "%" }, { id = "buf", label = "Input buffer", unit = "kg" },
+]
+
+[[kind]]
+kind = "tank-fe"
+name = "Fe tank"
+w = 110
+h = 80
+params = { cap_kg = 1000 }
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "pipe", accepts = ["Fe"] },
+  { id = "out", side = "right", dir = "out", kind = "pipe", accepts = ["Fe"] },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "kg", label = "Stored", unit = "kg" } ]
+
+[[kind]]
+kind = "tank-o"
+name = "O tank"
+w = 110
+h = 80
+params = { cap_kg = 1000 }
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "pipe", accepts = ["O"] },
+  { id = "out", side = "right", dir = "out", kind = "pipe", accepts = ["O"] },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "kg", label = "Stored", unit = "kg" } ]
+
+[[kind]]
+kind = "press"
+name = "Plate press"
+w = 130
+h = 90
+params = { watts = 150, kg_per = 2, cycle_s = 30, buf_kg = 20 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "in", side = "left", dir = "in", kind = "pipe", accepts = ["Fe"] },
+  { id = "out", side = "right", dir = "out", kind = "belt", accepts = ["plate"] },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [
+  { id = "power", label = "Power", min = 0, max = 1, step = 1, default = 1 },
+  { id = "speed", label = "Speed", min = 0.25, max = 1, step = 0.25, default = 1 },
+]
+readouts = [
+  { id = "state", label = "State", unit = "" }, { id = "w", label = "Power", unit = "W" },
+  { id = "dur", label = "Durability", unit = "%" }, { id = "buf", label = "Fe buffer", unit = "kg" },
+]
+
+[[kind]]
+kind = "assembler"
+name = "Assembler"
+w = 130
+h = 90
+params = { watts = 150, need = 2, cycle_s = 90, buf_items = 4 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "in", side = "left", dir = "in", kind = "belt", accepts = ["plate"] },
+  { id = "out", side = "right", dir = "out", kind = "belt", accepts = ["frame"] },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [
+  { id = "power", label = "Power", min = 0, max = 1, step = 1, default = 1 },
+  { id = "speed", label = "Speed", min = 0.25, max = 1, step = 0.25, default = 1 },
+]
+readouts = [
+  { id = "state", label = "State", unit = "" }, { id = "w", label = "Power", unit = "W" },
+  { id = "dur", label = "Durability", unit = "%" }, { id = "buf", label = "Plates waiting", unit = "items" },
+]
+
+[[kind]]
+kind = "crate"
+name = "Crate"
+w = 100
+h = 80
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "belt" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+readouts = [ { id = "count", label = "Items", unit = "items" } ]
+
+[[kind]]
+kind = "belt-split"
+name = "Belt splitter"
+w = 90
+h = 70
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "belt" },
+  { id = "out_a", side = "right", dir = "out", kind = "belt" },
+  { id = "out_b", side = "right", dir = "out", kind = "belt" },
+]
+knobs = [
+  { id = "ratio", label = "Share to A", min = 0, max = 1, step = 0.05, default = 0.5 },
+  { id = "overflow", label = "Overflow mode", min = 0, max = 1, step = 1, default = 0 },
+  { id = "filter", label = "Filter (0 any, 1 plate, 2 frame)", min = 0, max = 2, step = 1, default = 0 },
+]
+
+[[kind]]
+kind = "pipe-split"
+name = "Pipe splitter"
+w = 90
+h = 70
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "pipe" },
+  { id = "out_a", side = "right", dir = "out", kind = "pipe" },
+  { id = "out_b", side = "right", dir = "out", kind = "pipe" },
+]
+knobs = [
+  { id = "ratio", label = "Share to A", min = 0, max = 1, step = 0.05, default = 0.5 },
+  { id = "overflow", label = "Overflow mode", min = 0, max = 1, step = 1, default = 0 },
+]
+
+[[kind]]
+kind = "belt-merge"
+name = "Belt merger"
+w = 90
+h = 70
+ports = [
+  { id = "in_a", side = "left", dir = "in", kind = "belt" },
+  { id = "in_b", side = "left", dir = "in", kind = "belt" },
+  { id = "out", side = "right", dir = "out", kind = "belt" },
+]
+
+[[kind]]
+kind = "pipe-merge"
+name = "Pipe merger"
+w = 90
+h = 70
+ports = [
+  { id = "in_a", side = "left", dir = "in", kind = "pipe" },
+  { id = "in_b", side = "left", dir = "in", kind = "pipe" },
+  { id = "out", side = "right", dir = "out", kind = "pipe" },
+]
+
+[[kind]]
+kind = "readout"
+name = "Readout"
+w = 100
+h = 70
+params = { watts = 2 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "din", side = "top", dir = "in", kind = "data" },
+]
+readouts = [ { id = "value", label = "Value", unit = "" } ]
+
+[[kind]]
+kind = "switch"
+name = "Switch"
+w = 80
+h = 60
+ports = [ { id = "d", side = "bottom", dir = "out", kind = "data" } ]
+knobs = [ { id = "on", label = "On", min = 0, max = 1, step = 1, default = 0 } ]
+readouts = [ { id = "on", label = "On", unit = "" } ]
