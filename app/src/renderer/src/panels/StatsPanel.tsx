@@ -137,6 +137,16 @@ export function StatsPanel({ history }: { history?: History }): React.JSX.Elemen
       )}
       <LineChart title="Frames shipped" clocks={clocks} format={(v) => String(v)} series={[{ name: 'frames', color: STYLE.series[0], values: samples.map((s) => s.goal) }]} />
       <LineChart title="Frames per game hour" clocks={clocks} format={(v) => fixed(v, 'items')} series={[{ name: 'per hour', color: STYLE.series[0], values: samples.map((s) => s.goal_per_h) }]} />
+      {Object.keys(last.waste_kg ?? {}).length > 0 && (
+        <>
+          <div className="panel-heading">Waste, last 10 game min</div>
+          {Object.keys(last.waste_kg ?? {})
+            .sort()
+            .map((m) => (
+              <div key={m} className="waste-row">{`${m} ${fixed(last.waste_window_kg?.[m] ?? 0, 'kg')} / 10 min · ${fixed(last.waste_kg?.[m], 'kg')} total`}</div>
+            ))}
+        </>
+      )}
       <div className="panel-heading">Machines, last 10 game min</div>
       <UtilLegend />
       {Object.entries(last.machines).map(([id, m]) => (

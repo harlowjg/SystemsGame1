@@ -226,6 +226,9 @@ export interface Sample {
   day: number
   clock: string
   nets: NetSample[]
+  /** Waste so far by material (kg), and its rise over this sample's window; older engines omit them. */
+  waste_kg?: Record<string, number>
+  waste_window_kg?: Record<string, number>
   goal: number | null
   goal_per_h: number | null
   machines: Record<string, MachineSample>

@@ -139,6 +139,9 @@ fn smelter(world: &mut World, id: NodeId, dt: f64) {
     for ((port, mat, share), &c) in outs.iter().zip(&connected) {
         if c {
             *n.st.outbuf.entry((*port).into()).or_default().entry((*mat).into()).or_default() += used * share * eff;
+        } else {
+            // An unconnected output discards what it makes: that is waste.
+            *n.st.vented_kg.entry((*mat).into()).or_default() += used * share * eff;
         }
         if *mat == "Fe" {
             n.st.made_kg += used * share * eff;

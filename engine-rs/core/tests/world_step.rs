@@ -192,3 +192,29 @@ fn converter_reports_input_current() {
     let press = v["nodes"].as_array().unwrap().iter().find(|n| n["state"].is_string()).unwrap();
     assert!(press.get("a_in").is_none());
 }
+
+#[test]
+fn save_round_trip_keeps_new_state() {
+    let mut w = world();
+    let bus = at(&mut w, "bus-48");
+    w.set_taps(bus, sg_core::catalog::Dir::In, 8, false).unwrap();
+    w.set_taps(bus, sg_core::catalog::Dir::Out, 3, false).unwrap();
+    let sm = at(&mut w, "smelter");
+    let l = wire(&mut w, bus, "out1", sm, "pin");
+    w.set_route(l, vec![[150.0, 300.0]]).unwrap();
+    w.unplug(l, sg_core::loose::EndName::To, [400.0, 420.0]).unwrap();
+    let o = at(&mut w, "tank-o");
+    w.set_knob(o, "vent", 1.0).unwrap();
+    let c = at(&mut w, "crate");
+    let st = &mut w.nodes.get_mut(&c).unwrap().st;
+    st.fifo = vec!["plate".into(), "frame".into()];
+    st.counts = [("plate".to_string(), 1), ("frame".to_string(), 1)].into_iter().collect();
+    run(&mut w, 3);
+    let saved = w.save_json();
+    let back = World::load_json(&saved).unwrap();
+    assert_eq!(back.loose, w.loose);
+    assert_eq!(back.taps_of(bus), Some(sg_core::world::Taps { inputs: 8, outputs: 3 }));
+    assert_eq!(back.nodes[&o].knobs["vent"], 1.0);
+    assert_eq!(back.nodes[&c].st.fifo, vec!["plate", "frame"]);
+    assert_eq!(back.save_json(), saved);
+}

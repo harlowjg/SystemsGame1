@@ -41,6 +41,11 @@ pub struct Sample {
     /// The goal's rise over the window, per game hour.
     pub goal_per_h: Option<f64>,
     pub machines: BTreeMap<NodeId, MachineSample>,
+    /// Waste so far by material: kg vented by tanks and by smelters with an output unconnected
+    /// (what test sinks take is not waste).
+    pub waste_kg: BTreeMap<String, f64>,
+    /// The rise in `waste_kg` over this sample's window.
+    pub waste_window_kg: BTreeMap<String, f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -75,6 +80,8 @@ pub struct History {
     goal_start: Option<f64>,
     /// What each machine had made at the end of the last sample.
     last_made: BTreeMap<NodeId, f64>,
+    /// Waste by material at the end of the last sample.
+    last_waste: BTreeMap<String, f64>,
 }
 
 /// What a machine has made so far (parts, or kg for bulk machines).
@@ -191,6 +198,15 @@ impl History {
             _ => None,
         };
         self.ticks = 0;
+        let mut waste_kg: BTreeMap<String, f64> = BTreeMap::new();
+        for n in world.nodes.values() {
+            for (m, kg) in &n.st.vented_kg {
+                *waste_kg.entry(m.clone()).or_default() += kg;
+            }
+        }
+        let waste_window_kg =
+            waste_kg.iter().map(|(m, kg)| (m.clone(), (kg - self.last_waste.get(m).copied().unwrap_or(0.0)).max(0.0))).collect();
+        self.last_waste = waste_kg.clone();
         let (hh, mm) = world.clock.hhmm();
         Sample {
             t: world.clock.game_s,
@@ -200,6 +216,8 @@ impl History {
             goal,
             goal_per_h,
             machines,
+            waste_kg,
+            waste_window_kg,
         }
     }
 }

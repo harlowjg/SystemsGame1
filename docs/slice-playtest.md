@@ -66,3 +66,24 @@ Run on 2026-12-24 against branch `v3-qol` (cut from `v3-balance`), packaged with
 
 For the owner: select a line, double-click it to add a bend point, drag the square handle,
 double-click it to remove; drag a wire and watch which ports light up; toggle Snap with G.
+
+## Parts and wiring
+
+Branch `v3-parts` (cut from `v3-fixes`). Engine protocol stays 1; old saves load (new fields default).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Category body colours on the canvas; parts menu grouped by category (groups fold, remembered) | Verified (colours, groups), for the owner (look) | `style.test.ts` body_colours_by_kind_and_category, `panels.test.tsx` palette_groups_by_category |
+| Ctrl+drag a plugged line's end: drop on a port to re-plug (same id, bends, belt items), on the floor to set it aside (dashed red, plugs at free ends); drag a free end to plug it in; Esc cancels; Delete removes | Verified (engine, reducer), for the owner (hands) | `core/tests/loose.rs`, `interact.test.ts` replug tests, `geometry.test.ts` set-aside lines, `panels.test.tsx` LoosePanel |
+| Breakers (12/24/48 V) and valves: drop one on a cable or pipe to splice it in; `on`/`open` knob and `run` input | Verified | `core/tests/breakers.rs`, `interact.test.ts` splice tests |
+| Bus bars: Taps in / Taps out steppers (1–12), height grows; shrinking below the cables in use asks first and sets those cables aside | Verified | `core/tests/taps.rs`, `panels.test.tsx` bus taps |
+| Tank vent: Closed / Relief / Open (30 kg/min), Vented readout, venting tag | Verified | `core/tests/flow.rs` vent tests, `panels.test.tsx` tank vent |
+| Crate output (oldest first) and Contents list; Items = held now, the frames goal stays done once reached | Verified | `core/tests/items.rs` crate tests, `panels.test.tsx` crate contents |
+| Test sinks: load banks (12/24/48 V), pipe drain, item sink; `on`, rate knob, `run` and `set` inputs | Verified | `core/tests/sinks.rs` |
+| Waste row in Stats (10-minute rise and total, per material) | Verified | `core/tests/history.rs` waste_is_sampled, smelter_counts_its_vented_byproduct; `stats.test.tsx` waste |
+
+For the owner: Ctrl+drag the end of a cable off a port and drop it on the floor, then drag its
+plug onto another port; drop a breaker onto a cable; add and remove bus taps (shrink below the
+cables in use to see the question); set a full O tank to Relief; belt a crate's output into an
+item sink; watch Waste in Stats. Belts carry at most 2.5 items a game minute, so item-sink rates
+above that take everything that arrives.

@@ -65,3 +65,26 @@ describe('UtilBar', () => {
     expect(STYLE.state.running).toBe('#338ced')
   })
 })
+
+describe('waste', () => {
+  it('waste_row_shows_ten_minutes_and_total', () => {
+    const s = history.samples
+    const h: History = {
+      every_s: 600,
+      samples: [
+        { ...s[0], waste_kg: { O: 4 }, waste_window_kg: { O: 4 } },
+        { ...s[1], waste_kg: { O: 10 }, waste_window_kg: { O: 6 } },
+        { ...s[2], waste_kg: { O: 40, Fe: 2.25 }, waste_window_kg: { O: 30, Fe: 2.25 } }
+      ]
+    }
+    render(<StatsPanel history={h} />)
+    expect(screen.getByText('Waste, last 10 game min')).toBeTruthy()
+    expect(screen.getByText('O 30.0 kg / 10 min · 40.0 kg total')).toBeTruthy()
+    expect(screen.getByText('Fe 2.3 kg / 10 min · 2.3 kg total')).toBeTruthy()
+  })
+
+  it('no_waste_no_row', () => {
+    render(<StatsPanel history={history} />)
+    expect(screen.queryByText(/Waste/)).toBeNull()
+  })
+})

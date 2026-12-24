@@ -113,3 +113,37 @@ fn net_series_keep_identity_after_renumbering() {
     let v24: Vec<u32> = s.iter().map(|x| x.nets.iter().find(|n| n.v_nom == 24).unwrap().id).collect();
     assert_eq!(v24[0], v24[1]);
 }
+
+#[test]
+fn waste_is_sampled() {
+    let mut w = world();
+    let fe = at(&mut w, "tank-fe");
+    set_out(&mut w, fe, "out", "Fe", 100.0);
+    w.set_knob(fe, "vent", 2.0).unwrap();
+    run(&mut w, 3 * SAMPLE_TICKS as u64);
+    let s = w.history.samples();
+    assert_eq!(s.len(), 3);
+    // Open drains 1.5 kg a tick: 100 kg is gone within the first sample.
+    assert!((s[0].waste_kg["Fe"] - 100.0).abs() < 1e-9, "{:?}", s[0].waste_kg);
+    assert!((s[0].waste_window_kg["Fe"] - 100.0).abs() < 1e-9);
+    assert!(s.iter().zip(s.iter().skip(1)).all(|(a, b)| b.waste_kg["Fe"] >= a.waste_kg["Fe"]));
+    assert_eq!(s[2].waste_window_kg.get("Fe").copied().unwrap_or(0.0), 0.0);
+}
+
+#[test]
+fn smelter_counts_its_vented_byproduct() {
+    let mut w = world();
+    let sm = at(&mut w, "smelter");
+    power_on(&mut w, sm);
+    set_in(&mut w, sm, "in", "hematite", 100.0);
+    let fe = at(&mut w, "tank-fe");
+    wire(&mut w, sm, "out_fe", fe, "in");
+    for _ in 0..20 {
+        sg_core::flow::produce_flows(&mut w, 3.0);
+        sg_core::flow::move_pipes(&mut w, 3.0);
+    }
+    // The minute that makes 4.9 kg Fe (smelter_one_minute_outputs) makes 2.1 kg O, all vented.
+    let o = w.nodes[&sm].st.vented_kg["O"];
+    assert!((o - 2.1).abs() < 1e-6, "{o}");
+    assert!(!w.nodes[&sm].st.vented_kg.contains_key("Fe"));
+}
