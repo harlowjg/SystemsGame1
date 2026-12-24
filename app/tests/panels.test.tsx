@@ -306,3 +306,40 @@ describe('crate contents', () => {
     expect(screen.getByText('Empty')).toBeTruthy()
   })
 })
+
+describe('breaker panel', () => {
+  afterEach(cleanup)
+  const brk: KindDef = {
+    kind: 'breaker-48', name: 'Breaker 48 V', w: 60, h: 40, params: {}, ports: [],
+    knobs: [{ id: 'on', label: 'Closed', min: 0, max: 1, step: 1, default: 1 }],
+    readouts: [{ id: 'state', label: 'State', unit: '' }, { id: 'w', label: 'Power through', unit: 'W' }]
+  }
+  const bf = (state: number, w: number): NodeFrame => ({ id: 'n3', w: 0, a: 0, buf_in: 0, buf_out: 0, readouts: { state, w } })
+  it('breaker_panel_shows_state_and_power_through', () => {
+    render(<NodePanel node={{ id: 'n3', kind: 'breaker-48', x: 0, y: 0 }} def={brk} frame={bf(1, 250)} knobs={{ on: 1 }} modules={modules} send={() => {}} />)
+    expect(screen.getByText('Power through')).toBeTruthy()
+    expect(screen.getByText('250 W')).toBeTruthy()
+    expect(screen.getByText('Closed', { selector: 'td' })).toBeTruthy()
+    expect(screen.queryByText('Current')).toBeNull()
+    expect(screen.queryByText('0 W')).toBeNull()
+  })
+  it('open_breaker_says_open', () => {
+    render(<NodePanel node={{ id: 'n3', kind: 'breaker-48', x: 0, y: 0 }} def={brk} frame={bf(0, 0)} knobs={{ on: 1 }} modules={modules} send={() => {}} />)
+    expect(screen.getByText('Open', { selector: 'td' })).toBeTruthy()
+  })
+})
+
+describe('tap confirm follows the bus', () => {
+  afterEach(cleanup)
+  it('confirm_clears_when_another_bus_is_selected', async () => {
+    const tap = (dir: 'in' | 'out', k: number) => ({ id: `${dir}${k}`, side: dir === 'in' ? 'left' : 'right', dir, kind: 'cable', volts: 48, accepts: [] }) as KindDef['ports'][number]
+    const bus: KindDef = { kind: 'bus-48', name: 'Bus bar 48 V', w: 60, h: 160, knobs: [], readouts: [], params: {}, ports: [tap('in', 1), tap('out', 1)] }
+    const request = vi.fn(() => Promise.reject(new EngineError('needs-confirm', 'x', ['l3'])))
+    const node = (id: string) => ({ id, kind: 'bus-48', x: 0, y: 0, h: 160, taps: { inputs: 4, outputs: 3 } })
+    const { rerender } = render(<NodePanel node={node('n7')} def={bus} knobs={{}} modules={modules} send={() => {}} request={request} />)
+    fireEvent.click(screen.getByLabelText('Fewer taps out'))
+    await screen.findByText(/Shrink to 2 taps/)
+    rerender(<NodePanel node={node('n8')} def={bus} knobs={{}} modules={modules} send={() => {}} request={request} />)
+    expect(screen.queryByText(/Shrink to/)).toBeNull()
+  })
+})

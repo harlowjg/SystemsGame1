@@ -3,7 +3,7 @@ import { fixed, readoutText } from '../panels/format'
 import type { BeltFrame, Catalog, End, Frame, KindDef, Layout, LayoutLink, LayoutLoose, LinkKind, NodeFrame } from '../protocol'
 import { activePorts, canAccept, canPlug, GRID, hitLink, hitPort, kindOf, nodeH, pointAlong, portLabel, portPos, type NodeAt, type PortHit, type Pt } from './geometry'
 import type { UiState } from './interact'
-import { bandDash, bodyColours, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
+import { bandDash, bodyColours, cableVolts, FONT_MONO, FONT_MONO_SMALL, lampColour, linkLabel, STYLE } from './style'
 
 const SPACING = 24
 const BELT_PX_PER_REAL_S = 60
@@ -225,9 +225,10 @@ function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, node: NodeAt, nf:
   ctx.roundRect(x, y, def.w, h, 6)
   ctx.fill()
   ctx.stroke()
-  if (nf?.state) {
-    // Status lamp: the state colour, ringed, top-right (the border alone is weak on a tinted body).
-    ctx.fillStyle = border
+  const lamp = lampColour(def.kind, nf)
+  if (lamp) {
+    // Status lamp: the state colour (or a breaker's closed/open), ringed, top-right.
+    ctx.fillStyle = lamp
     ctx.strokeStyle = '#111'
     ctx.lineWidth = 1.5
     ctx.beginPath()

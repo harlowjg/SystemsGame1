@@ -124,13 +124,20 @@ function TapSteppers({ node, request }: { node: LayoutNode; request: (cmd: Recor
 export function NodePanel({ node, def, frame, knobs, modules, send, util, request }: NodePanelProps): React.JSX.Element {
   const mod = node.module ? modules.find((m) => m.id === node.module) : undefined
   const isMachine = frame?.state !== undefined
+  const isBreaker = def.kind.startsWith('breaker-')
   return (
     <div className="node-panel">
       <div className="panel-heading">{def.name} <span className="dim">{node.id}</span></div>
       {frame?.state && <div className={`state state-${frame.state}`}>{frame.state}</div>}
       <table className="readouts">
         <tbody>
-          {frame && (
+          {frame && isBreaker && (
+            <>
+              <tr><td>State</td><td>{(frame.readouts.state ?? 0) >= 0.5 ? 'Closed' : 'Open'}</td></tr>
+              <tr><td>Power through</td><td>{fixed(frame.readouts.w, 'W')}</td></tr>
+            </>
+          )}
+          {frame && !isBreaker && (
             <>
               <tr><td>Power</td><td>{fixed(frame.w, 'W')}</td></tr>
               <tr><td>Current</td><td>{fixed(frame.a, 'A')}</td></tr>
@@ -152,6 +159,7 @@ export function NodePanel({ node, def, frame, knobs, modules, send, util, reques
       ))}
       {def.kind.startsWith('bus-') && (
         <TapSteppers
+          key={node.id}
           node={node}
           request={
             request ??

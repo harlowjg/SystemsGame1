@@ -145,7 +145,6 @@ fn crate_out(world: &mut World, id: NodeId) {
     if !linked {
         if let Some(q) = st.outq.remove("out") {
             for ty in q.into_iter().rev() {
-                *st.counts.entry(ty.clone()).or_default() += 1;
                 st.fifo.insert(0, ty);
             }
         }
@@ -154,13 +153,8 @@ fn crate_out(world: &mut World, id: NodeId) {
     if qlen(&st.outq, "out") > 0 || st.fifo.is_empty() {
         return;
     }
+    // Still held (and counted) until a belt takes it: see move_belts.
     let ty = st.fifo.remove(0);
-    if let Some(c) = st.counts.get_mut(&ty) {
-        *c = c.saturating_sub(1);
-        if *c == 0 {
-            st.counts.remove(&ty);
-        }
-    }
     st.outq.entry("out".into()).or_default().push(ty);
 }
 
@@ -229,10 +223,21 @@ pub fn move_belts(world: &mut World, dt: f64) {
         l.blocked = blocked;
         let room_at_start = l.items.last().map_or(true, |last| last.pos >= SPACING - EPS);
         if room_at_start {
-            let sender = &mut world.nodes.get_mut(&from.node).unwrap().st;
+            let node = world.nodes.get_mut(&from.node).unwrap();
+            let is_crate = node.kind == "crate";
+            let sender = &mut node.st;
             if let Some(q) = sender.outq.get_mut(&from.port) {
                 if !q.is_empty() {
                     let ty = q.remove(0);
+                    // A crate's count is what it received minus what it has passed on.
+                    if is_crate {
+                        if let Some(c) = sender.counts.get_mut(&ty) {
+                            *c = c.saturating_sub(1);
+                            if *c == 0 {
+                                sender.counts.remove(&ty);
+                            }
+                        }
+                    }
                     world.links.get_mut(&lid).unwrap().items.push(BeltItem { pos: 0.0, ty });
                 }
             }

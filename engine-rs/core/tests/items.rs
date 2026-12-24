@@ -231,3 +231,23 @@ fn old_save_crate_rebuilds_queue() {
     let w2 = World::load_json(&v.to_string()).unwrap();
     assert_eq!(w2.nodes[&c].st.fifo, vec!["frame", "frame", "plate"]);
 }
+
+#[test]
+fn crate_counts_offered_item_until_belt_takes_it() {
+    let mut w = world();
+    let (a, b) = (at(&mut w, "crate"), at(&mut w, "crate"));
+    let st = &mut w.nodes.get_mut(&a).unwrap().st;
+    st.fifo = vec!["frame".into(); 3];
+    st.counts.insert("frame".into(), 3);
+    let l = belt(&mut w, a, "out", b, "in", 200.0);
+    // An item at the belt's start keeps the next one waiting in the crate.
+    w.links.get_mut(&l).unwrap().items = vec![BeltItem { pos: 0.0, ty: "plate".into() }];
+    tick(&mut w);
+    assert_eq!(w.nodes[&a].st.outq["out"].len(), 1);
+    assert_eq!(count(&w, a, "frame"), 3, "the offered frame is still held");
+    for _ in 0..8 {
+        tick(&mut w);
+    }
+    assert_eq!(w.links[&l].items.len(), 2);
+    assert_eq!(count(&w, a, "frame"), 2);
+}

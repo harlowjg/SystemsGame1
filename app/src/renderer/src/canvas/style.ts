@@ -1,7 +1,7 @@
 // The one place that decides how things look: colours, widths, band patterns,
 // fonts. A later skeuomorphic pass replaces this module, not the drawing code.
 import { fixed } from '../panels/format'
-import type { Catalog, Category, Frame, Layout, LayoutLink, LinkKind, MState, PortRef } from '../protocol'
+import type { Catalog, Category, Frame, Layout, LayoutLink, LinkKind, MState, NodeFrame, PortRef } from '../protocol'
 import { kindOf } from './geometry'
 
 export const FONT_MONO = '11px ui-monospace, Consolas, monospace'
@@ -22,6 +22,8 @@ export const STYLE = {
   node: { fill: '#23263a', border: '#4b5563', selected: '#ffffff', title: '#e5e7eb', text: '#cbd5e1', venting: '#fbbf24' },
   /** Machine states. Validated (dataviz validate_palette, dark, surface #1b1d2b) in the
    *  stack order STATE_ORDER; "off" is a neutral grey outside the categorical set. */
+  /** Breaker lamp: closed (passing power) or open. */
+  lamp: { closed: '#3fbf6f', open: '#eb6263' },
   state: {
     broken: '#eb6263',
     running: '#338ced',
@@ -160,4 +162,11 @@ export const GROUPS: { category: Category; title: string }[] = [
 /** Swatch colour for a group heading. */
 export function groupColour(c: Category): string {
   return CATEGORY_FILL[c]
+}
+
+/** The status lamp on a part's body: machine state, or a breaker's closed/open; none for the rest. */
+export function lampColour(kind: string, nf: NodeFrame | undefined): string | undefined {
+  if (nf?.state) return STYLE.state[nf.state]
+  if (kind.startsWith('breaker-') && nf) return (nf.readouts.state ?? 0) >= 0.5 ? STYLE.lamp.closed : STYLE.lamp.open
+  return undefined
 }

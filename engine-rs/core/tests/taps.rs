@@ -103,8 +103,9 @@ fn forced_shrink_sets_cables_aside() {
     let (bus, lines) = bus_with(&mut w, &["out1", "out3", "out5"]);
     let (p3, p5) = (w.port_pos(&pr(bus, "out3")), w.port_pos(&pr(bus, "out5")));
     assert_eq!(w.set_taps(bus, Dir::Out, 1, true).unwrap(), vec![lines[1].0, lines[2].0]);
-    assert_eq!(w.loose[&lines[1].0].from, End::At([p3.0, p3.1]));
-    assert_eq!(w.loose[&lines[2].0].from, End::At([p5.0, p5.1]));
+    // Free ends lie a stub's length out from where their taps were, clear of the taps that remain.
+    assert_eq!(w.loose[&lines[1].0].from, End::At([p3.0 + 20.0, p3.1]));
+    assert_eq!(w.loose[&lines[2].0].from, End::At([p5.0 + 20.0, p5.1]));
     assert_eq!(w.links[&lines[0].0].from, pr(bus, "out1"));
     assert_eq!(w.node_h(bus), 120.0);
 }
@@ -139,4 +140,18 @@ fn taps_out_of_range_refused() {
     assert!(w.set_taps(bus, Dir::In, 13, false).is_err());
     let sm = at(&mut w, "smelter");
     assert!(w.set_taps(sm, Dir::In, 4, false).is_err());
+}
+
+#[test]
+fn forced_shrink_free_ends_clear_of_live_taps() {
+    let mut w = world();
+    let (bus, _) = bus_with(&mut w, &["out1", "out2", "out3", "out4", "out5", "out6"]);
+    w.set_taps(bus, Dir::Out, 3, true).unwrap();
+    for l in w.loose.values() {
+        let End::At(p) = l.from else { panic!("bus end should be free") };
+        for k in 1..=3 {
+            let (x, y) = w.port_pos(&pr(bus, &format!("out{k}")));
+            assert!((p[0] - x).hypot(p[1] - y) > 8.0, "{} free end at {p:?} sits on out{k}", l.id);
+        }
+    }
 }

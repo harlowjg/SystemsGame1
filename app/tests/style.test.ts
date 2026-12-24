@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bandDash, bodyColours, cableVolts, linkLabel, STYLE } from '../src/renderer/src/canvas/style'
+import { bandDash, bodyColours, cableVolts, lampColour, linkLabel, STYLE } from '../src/renderer/src/canvas/style'
 import type { Catalog, Frame, Layout, LayoutLink } from '../src/renderer/src/protocol'
 
 const cable = (id: string, volts?: number) => ({ id, side: 'right' as const, dir: 'out' as const, kind: 'cable' as const, volts, accepts: [] })
@@ -117,5 +117,15 @@ describe('bodyColours', () => {
     expect(bodyColours('bus-48', 'power')).toEqual({ fill: '#b8963a', ink: '#1d1d1b' })
     expect(bodyColours('solar', 'power').fill).toBe('#d3b551')
     expect(bodyColours('new-thing', 'storage').fill).toBe('#4a7262')
+  })
+})
+
+describe('lamps', () => {
+  it('breaker_lamp_shows_closed_or_open', () => {
+    const nf = (state: number) => ({ id: 'n3', w: 0, a: 0, buf_in: 0, buf_out: 0, readouts: { state } })
+    expect(lampColour('breaker-48', nf(1))).toBe(STYLE.lamp.closed)
+    expect(lampColour('breaker-48', nf(0))).toBe(STYLE.lamp.open)
+    expect(lampColour('press', { ...nf(0), state: 'running' })).toBe(STYLE.state.running)
+    expect(lampColour('tank-o', nf(0))).toBeUndefined()
   })
 })

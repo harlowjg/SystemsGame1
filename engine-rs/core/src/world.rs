@@ -457,7 +457,9 @@ impl World {
                 return Err(SimError::needs_confirm(format!("shrinking to {n} taps unplugs {} cables: {names}", gone.len()), gone));
             }
             for &(k, l, from) in &on[n as usize..] {
-                let (x, y) = trial.port_pos(&tap(k));
+                // A stub's length out from the old tap, so the plug doesn't sit on a tap that stays.
+                let side = trial.port_def(&tap(k))?.side;
+                let (x, y) = stub(trial.port_pos(&tap(k)), side);
                 trial.unplug(l, if from { crate::loose::EndName::From } else { crate::loose::EndName::To }, [x, y])?;
             }
             on.truncate(n as usize);
