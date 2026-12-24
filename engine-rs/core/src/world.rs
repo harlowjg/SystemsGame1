@@ -44,6 +44,10 @@ pub struct NodeState {
     pub made: u64,
     /// Crate: items received by type.
     pub counts: BTreeMap<String, u64>,
+    /// Machines: what the panel shows, durability 0..1, and whether a controller holds it.
+    pub state: crate::machine::MState,
+    pub dur: f64,
+    pub held: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,7 +130,7 @@ impl World {
     pub fn place(&mut self, kind: &str, x: f64, y: f64) -> Result<NodeId, SimError> {
         let def = self.catalog.get(kind).ok_or_else(|| SimError::not_found(format!("unknown kind {kind}")))?;
         let knobs = def.knobs.iter().map(|k| (k.id.clone(), k.default)).collect();
-        let mut st = NodeState::default();
+        let mut st = NodeState { dur: 1.0, ..NodeState::default() };
         if let (Some(wh), Some(pct)) = (def.params.get("wh"), def.params.get("start_pct")) {
             st.batt_wh = wh * pct / 100.0;
         }
