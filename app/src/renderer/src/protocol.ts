@@ -26,9 +26,14 @@ export interface ReadoutDef {
   label: string
   unit: string
 }
+export type Category = 'power' | 'ore' | 'manufacturing' | 'storage' | 'logistics' | 'control' | 'test'
 export interface KindDef {
   kind: string
   name: string
+  /** Parts-menu group and body colour (always sent by the engine). */
+  category?: Category
+  /** Position in the engine's catalog file. */
+  order?: number
   w: number
   h: number
   ports: PortDef[]

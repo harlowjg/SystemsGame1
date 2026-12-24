@@ -10,6 +10,7 @@
 [[kind]]
 kind = "solar"
 name = "Solar panel"
+category = "power"
 w = 120
 h = 80
 params = { peak_w = 96 }
@@ -22,6 +23,7 @@ readouts = [ { id = "w", label = "Power", unit = "W" }, { id = "a", label = "Cur
 [[kind]]
 kind = "wind"
 name = "Wind turbine"
+category = "power"
 w = 120
 h = 80
 params = { min_w = 120, max_w = 480 }
@@ -34,6 +36,7 @@ readouts = [ { id = "w", label = "Power", unit = "W" }, { id = "a", label = "Cur
 [[kind]]
 kind = "conv-12-48"
 name = "Converter 12→48 V"
+category = "power"
 w = 120
 h = 80
 params = { max_w = 1000, eff = 0.95 }
@@ -47,6 +50,7 @@ readouts = [ { id = "w", label = "Power out", unit = "W" }, { id = "a", label = 
 [[kind]]
 kind = "conv-24-48"
 name = "Converter 24→48 V"
+category = "power"
 w = 120
 h = 80
 params = { max_w = 1000, eff = 0.95 }
@@ -60,6 +64,7 @@ readouts = [ { id = "w", label = "Power out", unit = "W" }, { id = "a", label = 
 [[kind]]
 kind = "battery"
 name = "Battery 48 V"
+category = "power"
 w = 120
 h = 80
 params = { wh = 2400, max_w = 1000, start_pct = 50 }
@@ -73,6 +78,7 @@ readouts = [ { id = "pct", label = "Charge", unit = "%" }, { id = "w", label = "
 [[kind]]
 kind = "hematite-source"
 name = "Hematite source"
+category = "ore"
 w = 120
 h = 80
 params = { watts = 50, kg_min = 10, buf_kg = 20 }
@@ -94,6 +100,7 @@ readouts = [
 [[kind]]
 kind = "smelter"
 name = "Smelter"
+category = "ore"
 w = 130
 h = 90
 params = { watts = 250, kg_min = 10, eff = 0.7, buf_kg = 20 }
@@ -117,6 +124,7 @@ readouts = [
 [[kind]]
 kind = "tank-fe"
 name = "Fe tank"
+category = "storage"
 w = 110
 h = 80
 params = { cap_kg = 1000 }
@@ -130,6 +138,7 @@ readouts = [ { id = "kg", label = "Stored", unit = "kg" } ]
 [[kind]]
 kind = "tank-o"
 name = "O tank"
+category = "storage"
 w = 110
 h = 80
 params = { cap_kg = 1000 }
@@ -143,6 +152,7 @@ readouts = [ { id = "kg", label = "Stored", unit = "kg" } ]
 [[kind]]
 kind = "press"
 name = "Plate press"
+category = "manufacturing"
 w = 130
 h = 90
 params = { watts = 150, kg_per = 2, cycle_s = 30, buf_kg = 20 }
@@ -165,6 +175,7 @@ readouts = [
 [[kind]]
 kind = "assembler"
 name = "Assembler"
+category = "manufacturing"
 w = 130
 h = 90
 params = { watts = 150, need = 2, cycle_s = 90, buf_items = 4 }
@@ -187,6 +198,7 @@ readouts = [
 [[kind]]
 kind = "crate"
 name = "Crate"
+category = "storage"
 w = 100
 h = 80
 ports = [
@@ -198,6 +210,7 @@ readouts = [ { id = "count", label = "Items", unit = "items" } ]
 [[kind]]
 kind = "belt-split"
 name = "Belt splitter"
+category = "logistics"
 w = 90
 h = 70
 ports = [
@@ -214,6 +227,7 @@ knobs = [
 [[kind]]
 kind = "pipe-split"
 name = "Pipe splitter"
+category = "logistics"
 w = 90
 h = 70
 ports = [
@@ -229,6 +243,7 @@ knobs = [
 [[kind]]
 kind = "belt-merge"
 name = "Belt merger"
+category = "logistics"
 w = 90
 h = 70
 ports = [
@@ -240,6 +255,7 @@ ports = [
 [[kind]]
 kind = "pipe-merge"
 name = "Pipe merger"
+category = "logistics"
 w = 90
 h = 70
 ports = [
@@ -251,6 +267,7 @@ ports = [
 [[kind]]
 kind = "readout"
 name = "Readout"
+category = "control"
 w = 100
 h = 70
 params = { watts = 2 }
@@ -263,6 +280,7 @@ readouts = [ { id = "value", label = "Value", unit = "" } ]
 [[kind]]
 kind = "switch"
 name = "Switch"
+category = "control"
 w = 80
 h = 60
 ports = [ { id = "d", side = "bottom", dir = "out", kind = "data" } ]
@@ -272,6 +290,7 @@ readouts = [ { id = "on", label = "On", unit = "" } ]
 [[kind]]
 kind = "bus-12"
 name = "Bus bar 12 V"
+category = "power"
 w = 60
 h = 160
 ports = [
@@ -291,6 +310,7 @@ readouts = [ { id = "w", label = "Through", unit = "W" } ]
 [[kind]]
 kind = "bus-24"
 name = "Bus bar 24 V"
+category = "power"
 w = 60
 h = 160
 ports = [
@@ -310,6 +330,7 @@ readouts = [ { id = "w", label = "Through", unit = "W" } ]
 [[kind]]
 kind = "bus-48"
 name = "Bus bar 48 V"
+category = "power"
 w = 60
 h = 160
 ports = [

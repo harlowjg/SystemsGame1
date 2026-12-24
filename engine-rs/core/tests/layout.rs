@@ -161,6 +161,7 @@ fn converter_cycle_refused() {
 [[kind]]
 kind = "conv-48-48"
 name = "Test converter"
+category = "power"
 w = 120
 h = 80
 params = { max_w = 1000, eff = 0.95 }

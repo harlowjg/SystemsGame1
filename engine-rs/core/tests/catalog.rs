@@ -58,3 +58,26 @@ fn ids_serialize() {
     let back: NodeId = serde_json::from_str(&s).unwrap();
     assert_eq!(back, NodeId(7));
 }
+
+#[test]
+fn every_kind_has_a_known_category() {
+    let c = Catalog::builtin();
+    for k in c.kinds.values() {
+        assert!(["power", "ore", "manufacturing", "storage", "logistics", "control", "test"].contains(&k.category.as_str()), "{}", k.kind);
+    }
+    assert_eq!(c.get("smelter").unwrap().category, "ore");
+    assert_eq!(c.get("bus-48").unwrap().category, "power");
+}
+
+#[test]
+fn order_follows_the_file() {
+    let c = Catalog::builtin();
+    assert!(c.get("solar").unwrap().order < c.get("smelter").unwrap().order);
+    assert!(c.get("smelter").unwrap().order < c.get("bus-12").unwrap().order);
+}
+
+#[test]
+fn unknown_category_refused() {
+    let t = "[[kind]]\nkind = \"x\"\nname = \"X\"\ncategory = \"food\"\nw = 10\nh = 10\nports = []\n";
+    assert!(Catalog::from_toml(t).is_err());
+}

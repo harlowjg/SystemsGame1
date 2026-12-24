@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Hud } from '../src/renderer/src/panels/Hud'
 import { NodePanel } from '../src/renderer/src/panels/NodePanel'
+import { Palette } from '../src/renderer/src/panels/Palette'
 import { StatusBar } from '../src/renderer/src/panels/StatusBar'
 import { fixed } from '../src/renderer/src/panels/format'
 import type { Frame, KindDef, NodeFrame } from '../src/renderer/src/protocol'
@@ -178,5 +179,21 @@ describe('Hud snap', () => {
     expect(onSnap).toHaveBeenCalledTimes(1)
     rerender(<Hud send={noop} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} snap={false} onSnap={onSnap} />)
     expect(screen.getByText('Snap').className).not.toContain('on')
+  })
+})
+
+describe('Palette', () => {
+  it('palette_groups_by_category', () => {
+    localStorage.clear()
+    const k = (kind: string, name: string, category: KindDef['category'], order: number): KindDef => ({ kind, name, category, order, w: 10, h: 10, ports: [], knobs: [], readouts: [], params: {} })
+    const catalog = { type: 'catalog' as const, modules: [], kinds: [k('smelter', 'Smelter', 'ore', 1), k('wind', 'Wind turbine', 'power', 2), k('solar', 'Solar panel', 'power', 0)] }
+    const { container } = render(<Palette catalog={catalog} />)
+    const heads = [...container.querySelectorAll('.palette-group-head')].map((e) => e.textContent)
+    expect(heads).toEqual(['Power', 'Ore and smelting'])
+    const items = [...container.querySelectorAll('.palette-item')].map((e) => e.textContent)
+    expect(items).toEqual(['Solar panel', 'Wind turbine', 'Smelter'])
+    fireEvent.click(screen.getByText('Power'))
+    expect(screen.queryByText('Solar panel')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('sg.palette.closed') ?? '[]')).toEqual(['power'])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bandDash, cableVolts, linkLabel, STYLE } from '../src/renderer/src/canvas/style'
+import { bandDash, bodyColours, cableVolts, linkLabel, STYLE } from '../src/renderer/src/canvas/style'
 import type { Catalog, Frame, Layout, LayoutLink } from '../src/renderer/src/protocol'
 
 const cable = (id: string, volts?: number) => ({ id, side: 'right' as const, dir: 'out' as const, kind: 'cable' as const, volts, accepts: [] })
@@ -108,5 +108,14 @@ describe('converter cable label', () => {
   })
   it('output_cable_uses_a', () => {
     expect(linkLabel(lay.links[1], fr, lay, cat)).toBe('48 V cable · 6.25 A')
+  })
+})
+
+describe('bodyColours', () => {
+  it('body_colours_by_kind_and_category', () => {
+    expect(bodyColours('smelter', 'ore')).toEqual({ fill: '#7d5236', ink: '#f1eee3' })
+    expect(bodyColours('bus-48', 'power')).toEqual({ fill: '#b8963a', ink: '#1d1d1b' })
+    expect(bodyColours('solar', 'power').fill).toBe('#d3b551')
+    expect(bodyColours('new-thing', 'storage').fill).toBe('#4a7262')
   })
 })

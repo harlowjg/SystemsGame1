@@ -1,7 +1,7 @@
 // The one place that decides how things look: colours, widths, band patterns,
 // fonts. A later skeuomorphic pass replaces this module, not the drawing code.
 import { fixed } from '../panels/format'
-import type { Catalog, Frame, Layout, LayoutLink, LinkKind, MState, PortRef } from '../protocol'
+import type { Catalog, Category, Frame, Layout, LayoutLink, LinkKind, MState, PortRef } from '../protocol'
 import { kindOf } from './geometry'
 
 export const FONT_MONO = '11px ui-monospace, Consolas, monospace'
@@ -114,4 +114,48 @@ export function linkLabel(link: LayoutLink, frame: Frame | undefined, layout: La
     default:
       return 'Data'
   }
+}
+
+const INK_DARK = '#1d1d1b'
+const INK_LIGHT = '#f1eee3'
+/** Body colour per category (the concept art's panel enamels). */
+const CATEGORY_FILL: Record<Category, string> = {
+  power: '#b8963a',
+  ore: '#8f4532',
+  manufacturing: '#48698c',
+  storage: '#4a7262',
+  logistics: '#5b616b',
+  control: '#665a8c',
+  test: '#a3a8b0'
+}
+/** Kinds with their own shade within a category. */
+const KIND_FILL: Record<string, string> = {
+  solar: '#d3b551',
+  wind: '#d3b551',
+  battery: '#cf9b3f',
+  smelter: '#7d5236',
+  assembler: '#3f6188'
+}
+const DARK_INK: Set<Category> = new Set(['power', 'test'])
+
+/** A machine body's fill and the ink for text drawn on it. */
+export function bodyColours(kind: string, category: Category | undefined): { fill: string; ink: string } {
+  const cat = category ?? 'logistics'
+  return { fill: KIND_FILL[kind] ?? CATEGORY_FILL[cat], ink: DARK_INK.has(cat) ? INK_DARK : INK_LIGHT }
+}
+
+/** Parts-menu groups, in order. */
+export const GROUPS: { category: Category; title: string }[] = [
+  { category: 'power', title: 'Power' },
+  { category: 'ore', title: 'Ore and smelting' },
+  { category: 'manufacturing', title: 'Manufacturing' },
+  { category: 'storage', title: 'Storage' },
+  { category: 'logistics', title: 'Logistics' },
+  { category: 'control', title: 'Control' },
+  { category: 'test', title: 'Test' }
+]
+
+/** Swatch colour for a group heading. */
+export function groupColour(c: Category): string {
+  return CATEGORY_FILL[c]
 }

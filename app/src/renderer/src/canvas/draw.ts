@@ -3,7 +3,7 @@ import { fixed, readoutText } from '../panels/format'
 import type { BeltFrame, Catalog, Frame, KindDef, Layout, LayoutLink, NodeFrame } from '../protocol'
 import { canAccept, GRID, hitLink, hitPort, kindOf, pointAlong, portLabel, portPos, type PortHit, type Pt } from './geometry'
 import type { UiState } from './interact'
-import { bandDash, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
+import { bandDash, bodyColours, cableVolts, FONT_MONO, FONT_MONO_SMALL, linkLabel, STYLE } from './style'
 
 const SPACING = 24
 const BELT_PX_PER_REAL_S = 60
@@ -142,25 +142,36 @@ function drawLink(ctx: CanvasRenderingContext2D, l: LayoutLink, d: DrawInput, se
 function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: number, nf: NodeFrame | undefined, selected: boolean, module: boolean): void {
   ctx.save()
   const border = nf?.state ? STYLE.state[nf.state] : STYLE.node.border
-  ctx.fillStyle = STYLE.node.fill
+  const body = bodyColours(def.kind, def.category)
+  ctx.fillStyle = body.fill
   ctx.strokeStyle = selected ? STYLE.node.selected : border
   ctx.lineWidth = selected ? 3 : 2
   ctx.beginPath()
   ctx.roundRect(x, y, def.w, def.h, 6)
   ctx.fill()
   ctx.stroke()
-  ctx.fillStyle = STYLE.node.title
+  if (nf?.state) {
+    // Status lamp: the state colour, ringed, top-right (the border alone is weak on a tinted body).
+    ctx.fillStyle = border
+    ctx.strokeStyle = '#111'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(x + def.w - 9, y + 9, 5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.fillStyle = body.ink
   ctx.font = 'bold 12px system-ui'
-  ctx.fillText(def.name, x + 8, y + 18, def.w - 16)
+  ctx.fillText(def.name, x + 8, y + 18, def.w - 30)
   ctx.font = FONT_MONO_SMALL
   let line = y + 34
   if (nf?.state) {
-    ctx.fillStyle = border
+    ctx.fillStyle = body.ink
     ctx.fillText(nf.state.toUpperCase(), x + 8, line)
     line += 14
   }
   if (nf) {
-    ctx.fillStyle = STYLE.node.text
+    ctx.fillStyle = body.ink
     for (const r of def.readouts) {
       if (r.id === 'state' || line > y + def.h - 8) continue
       const v = nf.readouts[r.id]
@@ -173,7 +184,7 @@ function drawNode(ctx: CanvasRenderingContext2D, def: KindDef, x: number, y: num
       ctx.fillText(fixed(nf.a, 'A'), x + 8, line)
     }
     if (nf.venting) {
-      ctx.fillStyle = STYLE.node.venting
+      ctx.fillStyle = body.ink
       ctx.fillText('venting', x + def.w - 52, y + def.h - 6)
     }
   }

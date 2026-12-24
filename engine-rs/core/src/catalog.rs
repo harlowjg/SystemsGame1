@@ -50,6 +50,11 @@ pub struct ReadoutDef {
 pub struct KindDef {
     pub kind: String,
     pub name: String,
+    /// Parts-menu group and body colour: one of `CATEGORIES`.
+    pub category: String,
+    /// Position in the catalog file (set by the loader; kinds are otherwise sorted by id).
+    #[serde(default)]
+    pub order: u32,
     pub w: f64,
     pub h: f64,
     pub ports: Vec<PortDef>,
@@ -79,6 +84,9 @@ pub struct Catalog {
     pub kinds: BTreeMap<String, KindDef>,
 }
 
+/// Kind categories, in parts-menu order.
+pub const CATEGORIES: [&str; 7] = ["power", "ore", "manufacturing", "storage", "logistics", "control", "test"];
+
 #[derive(Deserialize)]
 struct CatalogFile {
     kind: Vec<KindDef>,
@@ -95,7 +103,11 @@ impl Catalog {
         let file: CatalogFile =
             toml::from_str(s).map_err(|e| SimError::bad_request(format!("catalog: {e}")))?;
         let mut kinds = BTreeMap::new();
-        for mut k in file.kind {
+        for (i, mut k) in file.kind.into_iter().enumerate() {
+            if !CATEGORIES.contains(&k.category.as_str()) {
+                return Err(SimError::bad_request(format!("catalog: {} has unknown category {:?}", k.kind, k.category)));
+            }
+            k.order = i as u32;
             if k.port("d").is_some() && k.knob("channel").is_none() && !k.readouts.is_empty() {
                 k.knobs.push(KnobDef {
                     id: "channel".into(),
