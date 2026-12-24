@@ -1,0 +1,142 @@
+use serde_json::{json, Value};
+use sg_engine::session::{Session, PROTOCOL};
+
+fn send(s: &mut Session, v: Value) -> Vec<Value> {
+    s.handle_line(&v.to_string())
+}
+
+fn first(s: &mut Session, v: Value) -> Value {
+    send(s, v).remove(0)
+}
+
+fn place(s: &mut Session, kind: &str, x: f64) -> String {
+    let r = first(s, json!({"cmd":"place","id":"p","kind":kind,"x":x,"y":0}));
+    assert_eq!(r["type"], "ack", "{r}");
+    r["node"].as_str().unwrap().to_string()
+}
+
+fn connect(s: &mut Session, a: &str, ap: &str, b: &str, bp: &str) -> Value {
+    first(s, json!({"cmd":"connect","id":"c","from":{"node":a,"port":ap},"to":{"node":b,"port":bp}}))
+}
+
+/// solar ×2 → 12→48 V → battery → source → smelter → Fe tank.
+fn small_line(s: &mut Session) {
+    let c = place(s, "conv-12-48", 0.0);
+    for i in 0..2 {
+        let p = place(s, "solar", 200.0 * i as f64);
+        connect(s, &p, "pout", &c, "pin");
+    }
+    let b = place(s, "battery", 400.0);
+    connect(s, &c, "pout", &b, "pin");
+    let src = place(s, "hematite-source", 600.0);
+    let sm = place(s, "smelter", 800.0);
+    let t = place(s, "tank-fe", 1000.0);
+    connect(s, &b, "pout", &src, "pin");
+    connect(s, &b, "pout", &sm, "pin");
+    connect(s, &src, "out", &sm, "in");
+    connect(s, &sm, "out_fe", &t, "in");
+}
+
+fn save(s: &mut Session, path: &std::path::Path) -> String {
+    let r = first(s, json!({"cmd":"save","id":"s","path":path}));
+    assert_eq!(r["type"], "ack", "{r}");
+    std::fs::read_to_string(path).unwrap()
+}
+
+fn tmp(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("sg-engine-test-{}-{name}.json", std::process::id()))
+}
+
+#[test]
+fn ping_pong() {
+    let mut s = Session::new();
+    let r = first(&mut s, json!({"cmd":"ping"}));
+    assert_eq!(r["type"], "pong");
+    assert_eq!(r["protocol"], PROTOCOL);
+    assert_eq!(PROTOCOL, 1);
+}
+
+#[test]
+fn garbage_is_bad_request_and_engine_lives() {
+    let mut s = Session::new();
+    for line in ["not json", "", r#"{"cmd":"warp"}"#] {
+        let r = s.handle_line(line);
+        assert_eq!(r.len(), 1, "{line}");
+        assert_eq!(r[0]["type"], "error");
+        assert_eq!(r[0]["code"], "bad-request");
+    }
+    assert_eq!(first(&mut s, json!({"cmd":"ping"}))["type"], "pong");
+}
+
+#[test]
+fn ids_echoed() {
+    let mut s = Session::new();
+    let r = first(&mut s, json!({"cmd":"place","id":"r4","kind":"press","x":420,"y":180}));
+    assert_eq!(r["id"], "r4");
+    assert_eq!(r["node"], "n1");
+}
+
+#[test]
+fn unknown_fields_ignored() {
+    let mut s = Session::new();
+    assert_eq!(first(&mut s, json!({"cmd":"ping","extra":1}))["type"], "pong");
+}
+
+#[test]
+fn refused_connect_has_code() {
+    let mut s = Session::new();
+    let (a, b) = (place(&mut s, "solar", 0.0), place(&mut s, "battery", 200.0));
+    let r = connect(&mut s, &a, "pout", &b, "pin");
+    assert_eq!(r["type"], "error");
+    assert_eq!(r["code"], "refused");
+    assert_eq!(r["id"], "c");
+}
+
+#[test]
+fn command_followed_by_layout_and_frame() {
+    let mut s = Session::new();
+    let r = send(&mut s, json!({"cmd":"place","id":"x","kind":"press","x":0,"y":0}));
+    let types: Vec<&str> = r.iter().map(|v| v["type"].as_str().unwrap()).collect();
+    assert_eq!(types, ["ack", "layout", "frame"]);
+    let r = send(&mut s, json!({"cmd":"set","id":"y","node":"n1","knob":"speed","value":0.5}));
+    let types: Vec<&str> = r.iter().map(|v| v["type"].as_str().unwrap()).collect();
+    assert_eq!(types, ["ack", "frame"]);
+}
+
+#[test]
+fn speed_changes_do_not_change_results() {
+    let mut a = Session::new();
+    small_line(&mut a);
+    first(&mut a, json!({"cmd":"speed","value":20}));
+    a.advance(10_000);
+    let mut b = Session::new();
+    small_line(&mut b);
+    b.advance(200_000);
+    assert_eq!(save(&mut a, &tmp("a")), save(&mut b, &tmp("b")));
+}
+
+#[test]
+fn frames_rate_limited() {
+    let mut s = Session::new();
+    let out = s.advance(1000);
+    assert_eq!(out.iter().filter(|v| v["type"] == "frame").count(), 10);
+}
+
+#[test]
+fn load_missing_file_io_error() {
+    let mut s = Session::new();
+    small_line(&mut s);
+    let before = save(&mut s, &tmp("before"));
+    let r = first(&mut s, json!({"cmd":"load","id":"l","path":"Z:/definitely/missing/save.json"}));
+    assert_eq!(r["code"], "io");
+    assert_eq!(save(&mut s, &tmp("after")), before);
+}
+
+#[test]
+fn catalog_lists_kinds_and_controller() {
+    let mut s = Session::new();
+    let r = first(&mut s, json!({"cmd":"catalog","id":"c1"}));
+    assert_eq!(r["type"], "catalog");
+    assert!(r["kinds"].as_array().unwrap().iter().any(|k| k["kind"] == "press"));
+    assert_eq!(r["modules"][0]["id"], "line-controller");
+}

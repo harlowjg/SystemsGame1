@@ -1,0 +1,56 @@
+# Engine protocol (protocol 1)
+
+The app spawns `systems-engine` and talks to it in JSON lines. Modelled on corridorkey-desktop's engine protocol.
+
+## Rules
+
+- One JSON object per line, UTF-8.
+- stdin carries requests (`"cmd"`); stdout carries **only** protocol replies (`"type"`); stderr carries logs and is never parsed.
+- `ping` → `pong` with `"protocol": 1`. The app refuses an engine whose protocol it does not know.
+- Fields are only ever added. Both sides ignore fields they do not know.
+- A request may carry `"id"`; its reply echoes it. Errors look like
+  `{"type":"error","id":"r7","code":"refused","message":"voltage mismatch: 12 V to 48 V (use a converter)"}`.
+  Codes: `bad-request` (unreadable line, unknown cmd, missing or bad field), `refused` (the game rules say no), `not-found` (unknown node, port, link, kind or knob), `io` (file problems), `engine` (internal).
+- The engine keeps running after any error. A line that is not JSON gets an error with `"id": null`.
+- The engine exits 0 on `quit` or when stdin closes.
+
+## Time
+
+At 1× speed, 1 real second = 1 game minute and the engine runs 20 ticks per real second (one tick = 3 game seconds). Speeds: 0 (pause), 1, 2, 5, 20. The engine sends a `frame` every 100 real ms at every speed, and one right after each successful command.
+
+## Requests
+
+```
+{"cmd":"ping"}
+{"cmd":"catalog","id":"c1"}
+{"cmd":"new","id":"r1","scenario":"slice"}
+{"cmd":"load","id":"r2","path":"C:/saves/a.json"}
+{"cmd":"save","id":"r3","path":"C:/saves/a.json"}
+{"cmd":"place","id":"r4","kind":"press","x":420,"y":180}
+{"cmd":"move","id":"r5","node":"n7","x":440,"y":200}
+{"cmd":"remove","id":"r6","node":"n7"}
+{"cmd":"connect","id":"r7","from":{"node":"n3","port":"out"},"to":{"node":"n7","port":"in"}}
+{"cmd":"disconnect","id":"r8","link":"l4"}
+{"cmd":"set","id":"r9","node":"n7","knob":"speed","value":0.75}
+{"cmd":"set","id":"r9b","node":"n7","knob":"hold_full","value":1,"module":true}
+{"cmd":"clip","id":"r10","node":"n7","module":"line-controller"}
+{"cmd":"unclip","id":"r11","node":"n7"}
+{"cmd":"repair","id":"r12","node":"n7"}
+{"cmd":"speed","value":5}
+{"cmd":"quit"}
+```
+
+Knob values are clamped to the knob's range and snapped to its step. `set` with `"module": true` sets a knob of the clipped line controller (`wait_input`, `hold_full`, `power_saver`, `run_enable`, `batch`, `high_water`).
+
+## Replies
+
+- `pong`: `{"type":"pong","protocol":1,"version":"0.1.0","engine":"systems-engine"}`
+- `ack`: `{"type":"ack","id":"r4","node":"n1"}`. `place` adds `node`; `connect` adds `link`.
+- `catalog`: `{"type":"catalog","id":"c1","kinds":[{kind,name,w,h,ports:[{id,side,dir,kind,volts?,accepts}],knobs:[{id,label,min,max,step,default}],readouts:[{id,label,unit}],params}],"modules":[{"id":"line-controller","name":"Line controller","knobs":[…]}]}`
+- `layout` (after any layout change and after `new`/`load`):
+  `{"type":"layout","seq":3,"nodes":[{"id":"n1","kind":"press","x":420,"y":180,"module":"line-controller"}],"links":[{"id":"l1","kind":"belt","from":{"node":"n1","port":"out"},"to":{"node":"n2","port":"in"},"path":[x,y,x,y,…],"length":140}]}`
+  The engine routes every link and owns its length (a belt's length sets travel time).
+- `frame`:
+  `{"type":"frame","seq":9,"t":21780,"day":1,"clock":"06:03","speed":1,"sun":0.01,"wind":0.4,"nets":[{"id":0,"v_nom":48,"v":48,"w_gen":600,"w_use":580,"r":1,"batt_pct":51.2}],"nodes":[{"id":"n1","state":"blocked","w":150,"a":3.1,"dur":0.97,"buf_in":20,"buf_out":1,"readouts":{"state":3,"w":150,"dur":97,"buf":20},"ctl":{"status":"held","pull":false}}],"belts":[{"id":"l1","items":[[96.0,"plate"],[72.0,"plate"]],"blocked":true}],"pipes":[{"id":"l2","rate":4.9,"element":"Fe"}],"goals":[{"id":"frames","label":"Ship frames to the crate","value":12,"target":1200,"done":false}]}`
+  `state` and `dur` appear only on machines, `ctl` only with a controller, `venting: true` only while a byproduct is discarded. Machine states: `running`, `starved`, `blocked`, `low-power`, `off`, `held`, `broken`. Belt item positions are px from the belt's start, head first.
+- `error`: see Rules.
