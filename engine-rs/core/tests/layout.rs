@@ -44,9 +44,17 @@ fn connect_in_to_in_refused() {
 #[test]
 fn connect_twice_same_port_refused() {
     let mut w = world();
-    let (s, c1, c2) = (at(&mut w, "solar"), at(&mut w, "conv-12-48"), at(&mut w, "conv-12-48"));
-    wire(&mut w, s, "pout", c1, "pin");
-    assert_eq!(w.connect(pr(s, "pout"), pr(c2, "pin")).unwrap_err().code, ErrorCode::Refused);
+    let (s, t1, t2) = (at(&mut w, "smelter"), at(&mut w, "tank-fe"), at(&mut w, "tank-fe"));
+    wire(&mut w, s, "out_fe", t1, "in");
+    assert_eq!(w.connect(pr(s, "out_fe"), pr(t2, "in")).unwrap_err().code, ErrorCode::Refused);
+}
+
+#[test]
+fn cable_ports_take_many_cables() {
+    let mut w = world();
+    let (s1, s2, c) = (at(&mut w, "solar"), at(&mut w, "solar"), at(&mut w, "conv-12-48"));
+    wire(&mut w, s1, "pout", c, "pin");
+    assert!(w.connect(pr(s2, "pout"), pr(c, "pin")).is_ok());
 }
 
 #[test]

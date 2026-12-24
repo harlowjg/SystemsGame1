@@ -14,7 +14,15 @@ pub struct PortRef {
 
 /// Per-node runtime state; fields are added by the simulation modules.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct NodeState {}
+pub struct NodeState {
+    /// Share of demanded power actually supplied (0..1).
+    pub power_r: f64,
+    /// Watts used (consumers) or supplied (generators, converters); battery: + charging, − discharging.
+    pub watts: f64,
+    pub amps: f64,
+    /// Battery energy, Wh.
+    pub batt_wh: f64,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Node {
@@ -86,9 +94,13 @@ impl World {
     pub fn place(&mut self, kind: &str, x: f64, y: f64) -> Result<NodeId, SimError> {
         let def = self.catalog.get(kind).ok_or_else(|| SimError::not_found(format!("unknown kind {kind}")))?;
         let knobs = def.knobs.iter().map(|k| (k.id.clone(), k.default)).collect();
+        let mut st = NodeState::default();
+        if let (Some(wh), Some(pct)) = (def.params.get("wh"), def.params.get("start_pct")) {
+            st.batt_wh = wh * pct / 100.0;
+        }
         let id = NodeId(self.next_node);
         self.next_node += 1;
-        self.nodes.insert(id, Node { id, kind: kind.to_string(), x, y, knobs, st: NodeState::default() });
+        self.nodes.insert(id, Node { id, kind: kind.to_string(), x, y, knobs, st });
         Ok(id)
     }
 
@@ -157,10 +169,12 @@ impl World {
                 tp.accepts.join("/")
             )));
         }
-        if fp.kind != LinkKind::Data && self.link_at(&from).is_some() {
+        // Cable ports are terminals and take many cables; data outputs fan out.
+        let single = |k: LinkKind| k != LinkKind::Cable;
+        if single(fp.kind) && fp.kind != LinkKind::Data && self.link_at(&from).is_some() {
             return Err(SimError::refused(format!("{}.{} is already connected", from.node, from.port)));
         }
-        if self.link_at(&to).is_some() {
+        if single(tp.kind) && self.link_at(&to).is_some() {
             return Err(SimError::refused(format!("{}.{} is already connected", to.node, to.port)));
         }
         if fp.kind == LinkKind::Cable && self.converter_cycle_with(&from, &to) {
