@@ -96,6 +96,10 @@ pub struct World {
     pub links: BTreeMap<LinkId, Link>,
     pub clock: Clock,
     pub env: Env,
+    pub goals: Vec<crate::snapshot::Goal>,
+    /// Last tick's power networks (recomputed every tick, not saved).
+    #[serde(skip)]
+    pub nets: Vec<crate::power::NetState>,
 }
 
 /// Cable networks: each cable port ("terminal") belongs to one net.
@@ -118,7 +122,7 @@ impl World {
     }
 
     pub fn with_catalog(seed: u64, catalog: Catalog) -> World {
-        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default() }
+        World { catalog, seed, next_node: 1, next_link: 1, nodes: BTreeMap::new(), links: BTreeMap::new(), clock: Clock::default(), env: Env::default(), goals: vec![], nets: vec![] }
     }
 
     pub fn kind_of(&self, id: NodeId) -> Result<&KindDef, SimError> {
@@ -351,9 +355,6 @@ impl World {
         self.env.override_ = Some((sun, wind));
         self.env.update(&self.clock, self.seed);
     }
-
-    /// Placeholder until the simulation step exists (Task 9).
-    pub fn step(&mut self) {}
 }
 
 pub fn port_pos_in(def: &KindDef, x: f64, y: f64, port: &str) -> (f64, f64) {

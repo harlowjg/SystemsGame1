@@ -82,7 +82,6 @@ fn smelter_o_to_press_refused() {
 /// Plan said assembler out → own in; that is refused by the material rule
 /// (frame vs plate), so a belt splitter fed back into itself is used instead.
 #[test]
-#[ignore = "needs World::step (Task 9)"]
 fn belt_self_loop_allowed() {
     let mut w = world();
     let sp = at(&mut w, "belt-split");

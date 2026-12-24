@@ -7,5 +7,8 @@ pub mod ids;
 pub mod items;
 pub mod machine;
 pub mod power;
+pub mod save;
+pub mod snapshot;
+pub mod step;
 pub mod time;
 pub mod world;
