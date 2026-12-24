@@ -92,7 +92,8 @@ export interface NodeFrame {
   buf_in: number
   buf_out: number
   readouts: Record<string, number>
-  ctl?: { status: MState; pull: boolean }
+  knobs?: Record<string, number>
+  ctl?: { status: MState; pull: boolean; knobs?: Record<string, number> }
   venting?: boolean
 }
 export interface BeltFrame {

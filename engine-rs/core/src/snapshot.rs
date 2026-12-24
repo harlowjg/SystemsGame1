@@ -25,6 +25,7 @@ pub struct Goal {
 pub struct CtlFrame {
     pub status: MState,
     pub pull: bool,
+    pub knobs: BTreeMap<String, f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -39,6 +40,7 @@ pub struct NodeFrame {
     pub buf_in: f64,
     pub buf_out: f64,
     pub readouts: BTreeMap<String, f64>,
+    pub knobs: BTreeMap<String, f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ctl: Option<CtlFrame>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -160,7 +162,8 @@ impl World {
                     buf_in: total2(&n.st.inbuf) + n.st.inq.values().map(|q| q.len() as f64).sum::<f64>(),
                     buf_out: total2(&n.st.outbuf) + n.st.outq.values().map(|q| q.len() as f64).sum::<f64>(),
                     readouts: readouts(self, n.id),
-                    ctl: n.module.as_ref().map(|c| CtlFrame { status: c.status, pull: c.pull_enough }),
+                    knobs: n.knobs.clone(),
+                    ctl: n.module.as_ref().map(|c| CtlFrame { status: c.status, pull: c.pull_enough, knobs: c.knob_values() }),
                     venting: n.st.venting,
                 }
             })

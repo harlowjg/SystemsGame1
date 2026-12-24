@@ -1,0 +1,12 @@
+appId: app.systemsgame.v3
+productName: SystemsGame
+directories:
+  output: C:/Users/wolrah/dev-cache/systemsgame-v3-dist
+files:
+  - out/**
+  - package.json
+extraResources:
+  - from: resources/engine
+    to: engine
+win:
+  target: nsis

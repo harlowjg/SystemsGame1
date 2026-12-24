@@ -10,3 +10,27 @@ html, body, #root { margin: 0; height: 100%; background: #14151f; color: #dfe3f0
 .palette-item:hover { background: #2e3250; }
 .hint { color: #6b7280; font-size: 11px; margin-top: 12px; }
 .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: #3b1f24; border: 1px solid #ef4444; padding: 6px 12px; border-radius: 6px; }
+.hud { background: #1b1d2b; border-bottom: 1px solid #2a2d40; padding: 6px 10px; }
+.hud-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.hud-clock { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hud-actions { margin-left: auto; display: flex; gap: 6px; }
+.speeds button.on { background: #3b4470; }
+.net { color: #facc15; }
+.net.short { color: #fb7185; }
+.goal b { color: #4ade80; }
+.goal.done b { color: #22d3ee; }
+.banner { background: #3b1f24; border: 1px solid #ef4444; padding: 6px 10px; margin-bottom: 6px; border-radius: 4px; display: flex; gap: 10px; align-items: center; }
+button { background: #23263a; color: #dfe3f0; border: 1px solid #3a3e58; border-radius: 4px; padding: 3px 9px; cursor: pointer; font: inherit; }
+button:hover { background: #2e3250; }
+.node-panel button { margin: 8px 6px 0 0; }
+.panel-heading { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+.dim { color: #6b7280; font-weight: 400; }
+.state { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 11px; text-transform: uppercase; color: #0f172a; }
+.state-running { background: #4ade80; } .state-starved { background: #facc15; } .state-blocked { background: #f97316; }
+.state-low-power { background: #fb7185; } .state-off { background: #6b7280; } .state-held { background: #60a5fa; } .state-broken { background: #ef4444; }
+.readouts { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.readouts td { padding: 2px 0; } .readouts td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.knob { display: grid; grid-template-columns: 1fr; margin: 6px 0; }
+label.knob { display: flex; gap: 6px; align-items: center; }
+.knob input[type=range] { width: 100%; }
+.knob-value { color: #9ca3af; font-size: 11px; }

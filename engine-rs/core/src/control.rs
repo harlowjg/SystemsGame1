@@ -40,6 +40,24 @@ impl Default for Controller {
     }
 }
 
+impl Controller {
+    /// Current knob values, keyed like controller_knobs().
+    pub fn knob_values(&self) -> BTreeMap<String, f64> {
+        let b = |v: bool| if v { 1.0 } else { 0.0 };
+        [
+            ("wait_input", b(self.wait_input)),
+            ("hold_full", b(self.hold_full)),
+            ("power_saver", self.power_saver),
+            ("run_enable", b(self.run_enable)),
+            ("batch", self.batch as f64),
+            ("high_water", self.high_water),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect()
+    }
+}
+
 fn knob(id: &str, label: &str, min: f64, max: f64, step: f64, default: f64) -> KnobDef {
     KnobDef { id: id.into(), label: label.into(), min, max, step, default }
 }

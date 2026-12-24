@@ -80,3 +80,17 @@ fn goal_counts_frames() {
 fn unknown_scenario_not_found() {
     assert_eq!(World::new_scenario("moon", 1).unwrap_err().code, ErrorCode::NotFound);
 }
+
+#[test]
+fn frame_carries_knob_values() {
+    let mut w = World::new_scenario("slice", 1).unwrap();
+    let p = at(&mut w, "press");
+    w.set_knob(p, "speed", 0.5).unwrap();
+    w.clip(p, "line-controller").unwrap();
+    w.set_module_knob(p, "hold_full", 1.0).unwrap();
+    let v = serde_json::to_value(w.frame(1)).unwrap();
+    let n = &v["nodes"][0];
+    assert_eq!(n["knobs"]["speed"], 0.5);
+    assert_eq!(n["ctl"]["knobs"]["hold_full"], 1.0);
+    assert_eq!(n["ctl"]["knobs"]["high_water"], 0.75);
+}

@@ -10,8 +10,10 @@
     "preview": "electron-vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build:engine": "cargo build --release --manifest-path ../engine-rs/Cargo.toml -p sg_engine",
-    "dist:win": "npm run build:engine && npm run build && electron-builder --win"
+    "build:engine": "cd ../engine-rs && cargo build --release -p sg_engine && cd ../app && node scripts/copy-engine.mjs",
+    "dist:win": "npm run build:engine && npm run build && electron-builder --win",
+    "copy:engine": "node scripts/copy-engine.mjs",
+    "dist:dir": "npm run build:engine && npm run build && electron-builder --win --dir"
   },
   "dependencies": {
     "react": "^19.3.1",
