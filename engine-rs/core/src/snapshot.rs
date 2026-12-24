@@ -70,6 +70,8 @@ pub struct Frame {
     pub speed: f64,
     pub sun: f64,
     pub wind: f64,
+    pub sun_pct: f64,
+    pub wind_pct: f64,
     pub nets: Vec<NetState>,
     pub nodes: Vec<NodeFrame>,
     pub belts: Vec<BeltFrame>,
@@ -124,6 +126,11 @@ impl World {
                     target: crate::tuning::Tuning::default().goal_frames,
                     done: false,
                 });
+                w.env.update(&w.clock, seed);
+                Ok(w)
+            }
+            "sandbox" => {
+                let mut w = World::new(seed);
                 w.env.update(&w.clock, seed);
                 Ok(w)
             }
@@ -192,6 +199,8 @@ impl World {
             speed: 0.0,
             sun: self.env.sun,
             wind: self.env.wind,
+            sun_pct: self.env.sun * 100.0,
+            wind_pct: self.env.wind * 100.0,
             nets: self.nets.clone(),
             nodes,
             belts,

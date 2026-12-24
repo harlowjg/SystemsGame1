@@ -23,7 +23,7 @@ At 1× speed, 1 real second = 1 game minute and the engine runs 20 ticks per rea
 ```
 {"cmd":"ping"}
 {"cmd":"catalog","id":"c1"}
-{"cmd":"new","id":"r1","scenario":"slice"}
+{"cmd":"new","id":"r1","scenario":"slice"}   // or "sandbox": no goal
 {"cmd":"load","id":"r2","path":"C:/saves/a.json"}
 {"cmd":"save","id":"r3","path":"C:/saves/a.json"}
 {"cmd":"place","id":"r4","kind":"press","x":420,"y":180}
@@ -56,6 +56,6 @@ Knob values are clamped to the knob's range and snapped to its step. `set` with 
   `{"type":"layout","seq":3,"nodes":[{"id":"n1","kind":"press","x":420,"y":180,"module":"line-controller"}],"links":[{"id":"l1","kind":"belt","from":{"node":"n1","port":"out"},"to":{"node":"n2","port":"in"},"path":[x,y,x,y,…],"length":140}]}`
   The engine routes every link and owns its length (a belt's length sets travel time).
 - `frame`:
-  `{"type":"frame","seq":9,"t":21780,"day":1,"clock":"06:03","speed":1,"sun":0.01,"wind":0.4,"nets":[{"id":0,"v_nom":48,"v":48,"w_gen":600,"w_use":580,"r":1,"batt_pct":51.2}],"nodes":[{"id":"n1","state":"blocked","w":150,"a":3.1,"dur":0.97,"buf_in":20,"buf_out":1,"readouts":{"state":3,"w":150,"dur":97,"buf":20},"knobs":{"power":1,"speed":1,"channel":0},"ctl":{"status":"held","pull":false,"knobs":{"wait_input":0,"hold_full":1}}}],"belts":[{"id":"l1","items":[[96.0,"plate"],[72.0,"plate"]],"blocked":true}],"pipes":[{"id":"l2","rate":4.9,"element":"Fe"}],"goals":[{"id":"frames","label":"Ship frames to the crate","value":12,"target":800,"done":false}]}`
-  `state` and `dur` appear only on machines, `ctl` only with a controller, `venting: true` only while a byproduct is discarded. Machine states: `running`, `starved`, `blocked`, `low-power`, `off`, `held`, `broken`. Belt item positions are px from the belt's start, head first. `knobs` holds every knob's current value (catalog knobs plus `channel`), and `ctl.knobs` the controller's, so panels show what the engine holds and never what the app last sent. Added in the slice; protocol stays 1 because fields are only added.
+  `{"type":"frame","seq":9,"t":21780,"day":1,"clock":"06:03","speed":1,"sun":0.01,"wind":0.4,"sun_pct":1,"wind_pct":40,"nets":[{"id":0,"v_nom":48,"v":48,"w_gen":600,"w_use":580,"r":1,"batt_pct":51.2,"r_pct":100}],"nodes":[{"id":"n1","state":"blocked","w":150,"a":3.1,"dur":0.97,"buf_in":20,"buf_out":1,"readouts":{"state":3,"w":150,"dur":97,"buf":20},"knobs":{"power":1,"speed":1,"channel":0},"ctl":{"status":"held","pull":false,"knobs":{"wait_input":0,"hold_full":1}}}],"belts":[{"id":"l1","items":[[96.0,"plate"],[72.0,"plate"]],"blocked":true}],"pipes":[{"id":"l2","rate":4.9,"element":"Fe"}],"goals":[{"id":"frames","label":"Ship frames to the crate","value":12,"target":800,"done":false}]}`
+  `sun_pct`, `wind_pct` and `r_pct` are the same values ×100, so the app shows percentages without arithmetic. Networks are solved again after every layout change and after `new`/`load`, so frames carry `nets` even while paused. `state` and `dur` appear only on machines, `ctl` only with a controller, `venting: true` only while a byproduct is discarded. Machine states: `running`, `starved`, `blocked`, `low-power`, `off`, `held`, `broken`. Belt item positions are px from the belt's start, head first. `knobs` holds every knob's current value (catalog knobs plus `channel`), and `ctl.knobs` the controller's, so panels show what the engine holds and never what the app last sent. Added in the slice; protocol stays 1 because fields are only added.
 - `error`: see Rules.

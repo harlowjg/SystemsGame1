@@ -99,3 +99,13 @@ fn efficiency_curve() {
     assert_eq!(efficiency(0.5), 0.75);
     assert_eq!(efficiency(0.0), 0.0);
 }
+
+#[test]
+fn no_wear_without_power() {
+    let mut w = world();
+    let m = at(&mut w, "press");
+    w.nodes.get_mut(&m).unwrap().st.power_r = 0.0;
+    hour(&mut w);
+    assert_eq!(w.nodes[&m].st.dur, 1.0);
+    assert_eq!(w.nodes[&m].st.state, MState::LowPower);
+}

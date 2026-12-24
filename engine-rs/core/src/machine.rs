@@ -82,7 +82,8 @@ pub fn update_states_and_wear(world: &mut World, dt: f64) {
         } else {
             MState::Running
         };
-        if matches!(st.state, MState::Off | MState::Broken | MState::Held) {
+        // Held, off or broken machines rest; with no power at all nothing runs either.
+        if matches!(st.state, MState::Off | MState::Broken | MState::Held) || st.power_r <= 0.0 {
             continue;
         }
         let mut mult = 1.0;

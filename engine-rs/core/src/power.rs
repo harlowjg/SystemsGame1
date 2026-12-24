@@ -17,6 +17,9 @@ pub struct NetState {
     pub w_use: f64,
     pub r: f64,
     pub batt_pct: Option<f64>,
+    /// `r` as a percentage, so the app does no arithmetic.
+    #[serde(default)]
+    pub r_pct: f64,
 }
 
 /// Watts a consumer asks for this tick (0 for non-consumers).
@@ -232,6 +235,7 @@ pub fn solve(world: &mut World, dt_game_s: f64) -> Vec<NetState> {
             w_use,
             r,
             batt_pct: if net.batteries.is_empty() { None } else { Some(100.0 * wh / cap) },
+            r_pct: r * 100.0,
         });
     }
     out.sort_by_key(|n| n.id);

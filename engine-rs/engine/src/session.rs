@@ -135,6 +135,11 @@ impl Session {
                 reply.insert("id".into(), id);
                 let mut out = vec![Value::Object(reply)];
                 if done.layout_changed {
+                    // Show the new wiring's power figures now (matters while paused),
+                    // not at the next tick; dt = 0 changes no stored energy.
+                    self.world.refresh_nets();
+                }
+                if done.layout_changed {
                     out.push(self.layout());
                 }
                 out.push(self.frame());

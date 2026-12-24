@@ -4,6 +4,12 @@ use crate::world::World;
 use crate::{control, flow, items, machine, power};
 
 impl World {
+    /// Solve the power networks without advancing time (dt = 0: no battery
+    /// change), so a paused or freshly loaded world shows its power figures.
+    pub fn refresh_nets(&mut self) {
+        self.nets = power::solve(self, 0.0);
+    }
+
     pub fn step(&mut self) {
         let dt = GAME_S_PER_TICK;
         self.clock.advance();

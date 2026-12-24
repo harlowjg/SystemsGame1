@@ -134,3 +134,38 @@ fn bus_reports_net_use() {
     let r = sg_core::control::readouts(&w, bus);
     assert_eq!(r.get("w").copied(), Some(use_w));
 }
+
+#[test]
+fn frame_has_percent_fields() {
+    let mut w = World::new_scenario("slice", 1).unwrap();
+    slice_line(&mut w);
+    w.set_env_override(0.5415, 0.2);
+    run(&mut w, 50);
+    let v = serde_json::to_value(w.frame(1)).unwrap();
+    assert_eq!(v["sun_pct"].as_f64(), Some(w.env.sun * 100.0));
+    assert_eq!(v["wind_pct"].as_f64(), Some(w.env.wind * 100.0));
+    for n in v["nets"].as_array().unwrap() {
+        assert_eq!(n["r_pct"].as_f64(), Some(n["r"].as_f64().unwrap() * 100.0));
+    }
+    assert!(!v["nets"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn refresh_after_load_shows_nets() {
+    let mut w = World::new_scenario("slice", 1).unwrap();
+    let line = slice_line(&mut w);
+    run(&mut w, 50);
+    let mut b = World::load_json(&w.save_json()).unwrap();
+    assert!(b.frame(1).nets.is_empty(), "nets are not saved");
+    let (wh, t) = (b.nodes[&line.battery].st.batt_wh, b.clock.game_s);
+    b.refresh_nets();
+    assert!(!b.frame(1).nets.is_empty());
+    assert_eq!(b.nodes[&line.battery].st.batt_wh, wh);
+    assert_eq!(b.clock.game_s, t);
+}
+
+#[test]
+fn sandbox_has_no_goal() {
+    let w = World::new_scenario("sandbox", 1).unwrap();
+    assert!(w.goals.is_empty());
+}

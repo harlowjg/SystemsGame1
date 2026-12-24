@@ -183,3 +183,16 @@ fn tune_and_dump() {
     assert_eq!(r["code"], "bad-request", "{r}");
     assert_eq!(press_watts(&mut s), base);
 }
+
+#[test]
+fn paused_changes_show_nets() {
+    let mut s = Session::default();
+    first(&mut s, json!({"cmd":"new","id":"n","scenario":"slice"}));
+    first(&mut s, json!({"cmd":"speed","id":"z","value":0}));
+    let p = place(&mut s, "solar", 0.0);
+    let c = place(&mut s, "conv-12-48", 200.0);
+    let out = send(&mut s, json!({"cmd":"connect","id":"c","from":{"node":p,"port":"pout"},"to":{"node":c,"port":"pin"}}));
+    let frame = out.iter().find(|v| v["type"] == "frame").unwrap();
+    assert!(!frame["nets"].as_array().unwrap().is_empty(), "{frame}");
+    assert_eq!(s.speed, 0);
+}
