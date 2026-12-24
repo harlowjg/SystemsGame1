@@ -24,3 +24,30 @@ it needs hands on the mouse and has not been played by a person yet.
   the reference line reaches around hour 21.
 - Hands-on: drag a belt, clip a controller, press Repair, Save/Load, kill the engine
   process and press Restart (the autosave is reloaded).
+
+## Balance pass
+
+Run on 2026-12-24 against branch `v3-balance`, packaged with `npm run dist:dir`. The
+unpacked app holds `resources/engine/systems-engine.exe` and
+`resources/scripts/slice-line.json` (the reference line, used by New > Reference line).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Cables banded by voltage (48 V red ×1, 24 V green ×2, 12 V blue ×3 on yellow), port rings, banded drag line, pipes tinted by material | Verified | `style.test.ts`; packaged-app screenshot with the reference line |
+| Bottom status bar, monospaced, fixed decimals, "—" for missing values | Verified | `panels.test.tsx` (steady width, no nets, no frame); screenshot |
+| Bus bars, one cable per cable port, old multi-cable saves still run | Verified | `core/tests/layout.rs`; CLI 24 h numbers unchanged after the rewire (912 frames) |
+| History and Stats panel (power per net, battery, frames, frames per hour, machine utilisation, table) | Verified | `core/tests/history.rs`, `stats.test.tsx`; screenshot with `SG_STATS=1` |
+| Balance file: tune / tune-dump / reset, CLI `--tune`, saved with the world | Verified (engine, app logic) | `core/tests/tuning.rs`, `engine/tests/protocol.rs`, `cli/tests/golden.rs`, `balance.test.ts` |
+| New menu: Slice, Reference line, Sandbox | Verified (logic), for the owner (menu) | `balance.test.ts`, `panels.test.tsx` |
+| Wrong drags explained by the engine's reason | Verified (reducer) | `interact.test.ts` |
+
+For the owner:
+
+- Hover labels on cables, pipes and belts (move the mouse over a line).
+- The Balance edit loop: Balance > Edit balance file (opens `balance.toml` in your
+  editor, or its folder if no program opens `.toml`), change a value, Balance > Apply.
+  A New world keeps the applied file until Balance > Reset to built-in.
+- The feel of the colours. Machine "running" is now blue, not green: the old state
+  colours failed the colour-blind check.
+- Cables out of one bus bar share a route and overlap. The QOL pass (draggable routes)
+  is meant to fix that.

@@ -19,6 +19,8 @@ const api = {
   chooseSave: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-save'),
   chooseLoad: (): Promise<string | null> => ipcRenderer.invoke('sg:choose-load'),
   ready: (): void => ipcRenderer.send('sg:ready'),
+  /** Developer aid: SG_STATS=1 opens the Stats panel on start (for screenshots). */
+  devStats: process.env.SG_STATS === '1',
   /** Starts a slice world and builds the reference line from the bundled script. */
   runReference: (): Promise<void> => ipcRenderer.invoke('sg:run-reference'),
   balancePath: (): Promise<string> => ipcRenderer.invoke('sg:balance-path'),

@@ -44,7 +44,7 @@ export function App(): React.JSX.Element {
       .catch((e) => say(String(e)))
   }, [])
   useAutosave()
-  const [statsOpen, setStatsOpen] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(!!window.sg?.devStats)
   const [history, setHistory] = useState<History>()
   // History: poll while the Stats panel is open, otherwise every 10 s for the node panel.
   useEffect(() => {
