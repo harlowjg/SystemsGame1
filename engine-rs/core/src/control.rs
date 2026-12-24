@@ -204,6 +204,14 @@ pub fn readouts(world: &World, id: NodeId) -> BTreeMap<String, f64> {
         "switch" => {
             r.insert("on".into(), n.knobs["on"]);
         }
+        k if crate::world::is_breaker(k) => {
+            r.insert("state".into(), if crate::world::breaker_closed(world, n) { 1.0 } else { 0.0 });
+            r.insert("w".into(), crate::power::through_breaker(world, id));
+        }
+        "valve" => {
+            let out = world.link_at(&PortRef { node: id, port: "out".into() });
+            r.insert("flow".into(), out.map_or(0.0, |l| l.rate_kg_min));
+        }
         k if k.starts_with("bus-") => {
             // Power passing through: the bar's network's use this tick, battery charging included.
             let nets = world.cable_nets();

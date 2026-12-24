@@ -346,3 +346,63 @@ ports = [
   { id = "out6", side = "right", dir = "out", kind = "cable", volts = 48 },
 ]
 readouts = [ { id = "w", label = "Through", unit = "W" } ]
+
+[[kind]]
+kind = "breaker-12"
+name = "Breaker 12 V"
+category = "power"
+w = 60
+h = 40
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 12 },
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 12 },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "Closed", min = 0, max = 1, step = 1, default = 1 } ]
+readouts = [ { id = "state", label = "Closed", unit = "" }, { id = "w", label = "Power through", unit = "W" } ]
+
+[[kind]]
+kind = "breaker-24"
+name = "Breaker 24 V"
+category = "power"
+w = 60
+h = 40
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 24 },
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 24 },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "Closed", min = 0, max = 1, step = 1, default = 1 } ]
+readouts = [ { id = "state", label = "Closed", unit = "" }, { id = "w", label = "Power through", unit = "W" } ]
+
+[[kind]]
+kind = "breaker-48"
+name = "Breaker 48 V"
+category = "power"
+w = 60
+h = 40
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "pout", side = "right", dir = "out", kind = "cable", volts = 48 },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "Closed", min = 0, max = 1, step = 1, default = 1 } ]
+readouts = [ { id = "state", label = "Closed", unit = "" }, { id = "w", label = "Power through", unit = "W" } ]
+
+[[kind]]
+kind = "valve"
+name = "Valve"
+category = "logistics"
+w = 60
+h = 40
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "pipe" },
+  { id = "out", side = "right", dir = "out", kind = "pipe" },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "open", label = "Open", min = 0, max = 1, step = 1, default = 1 } ]
+readouts = [ { id = "flow", label = "Flow", unit = "kg/min" } ]

@@ -26,7 +26,7 @@ pub fn room(world: &World, r: &PortRef) -> f64 {
     let def = world.catalog.get(&n.kind).unwrap();
     match n.kind.as_str() {
         "tank-fe" | "tank-o" => def.param("cap_kg") - total(n.st.outbuf.get("out")),
-        "pipe-split" | "pipe-merge" => SPLIT_BUF_KG - total(n.st.inbuf.get(&r.port)),
+        "pipe-split" | "pipe-merge" | "valve" => SPLIT_BUF_KG - total(n.st.inbuf.get(&r.port)),
         _ => match def.params.get("buf_kg") {
             Some(cap) => cap - total(n.st.inbuf.get(&r.port)),
             None => 0.0,
@@ -54,6 +54,7 @@ pub fn produce_flows(world: &mut World, dt: f64) {
             "smelter" => smelter(world, id, dt),
             "pipe-split" => split(world, id),
             "pipe-merge" => merge(world, id),
+            "valve" => valve(world, id),
             _ => {}
         }
     }
@@ -136,6 +137,27 @@ fn split(world: &mut World, id: NodeId) {
         *n.st.outbuf.entry("out_a".into()).or_default().entry(mat.clone()).or_default() += to_a * share;
         *n.st.outbuf.entry("out_b".into()).or_default().entry(mat.clone()).or_default() += to_b * share;
         *n.st.inbuf.get_mut("in").unwrap().get_mut(mat).unwrap() -= moved * share;
+    }
+}
+
+/// An open valve passes its input buffer on (up to the buffer size); a closed one passes nothing.
+fn valve(world: &mut World, id: NodeId) {
+    let n = &world.nodes[&id];
+    if n.knobs.get("open").copied().unwrap_or(1.0) < 0.5 || !crate::world::run_ok(world, n) {
+        return;
+    }
+    let n = world.nodes.get_mut(&id).unwrap();
+    let mut left = (SPLIT_BUF_KG - total(n.st.outbuf.get("out"))).max(0.0);
+    let Some(src) = n.st.inbuf.get_mut("in") else { return };
+    let mut moved: Vec<(String, f64)> = vec![];
+    for (mat, kg) in src.iter_mut() {
+        let m = kg.min(left);
+        *kg -= m;
+        left -= m;
+        moved.push((mat.clone(), m));
+    }
+    for (mat, m) in moved {
+        *n.st.outbuf.entry("out".into()).or_default().entry(mat).or_default() += m;
     }
 }
 

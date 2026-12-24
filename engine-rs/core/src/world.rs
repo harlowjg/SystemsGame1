@@ -131,6 +131,21 @@ const STAGGER: f64 = 8.0;
 pub const MAX_VIA: usize = 16;
 pub const MAX_COORD: f64 = 100_000.0;
 
+pub fn is_breaker(kind: &str) -> bool {
+    kind.starts_with("breaker-")
+}
+
+/// A connected `run` input that reads 0 or less holds the part; an unconnected one is ignored.
+pub fn run_ok(world: &World, n: &Node) -> bool {
+    let linked = world.link_at(&PortRef { node: n.id, port: "run".into() }).is_some();
+    !linked || n.st.data_in.get("run").copied().unwrap_or(0.0) > 0.0
+}
+
+/// A breaker passes power when switched on and its run input (if wired) is high.
+pub fn breaker_closed(world: &World, n: &Node) -> bool {
+    n.knobs.get("on").copied().unwrap_or(1.0) >= 0.5 && run_ok(world, n)
+}
+
 pub fn is_converter(kind: &str) -> bool {
     kind.starts_with("conv-")
 }
@@ -314,6 +329,20 @@ impl World {
 
     /// Cable nets, optionally as if one more cable existed.
     pub fn cable_nets_with(&self, extra: Option<(&PortRef, &PortRef)>) -> CableNets {
+        self.cable_nets_opts(extra, false)
+    }
+
+    /// As `cable_nets_with`; `all_breakers_closed` treats every breaker as closed (the loop check).
+    pub fn cable_nets_opts(&self, extra: Option<(&PortRef, &PortRef)>, all_breakers_closed: bool) -> CableNets {
+        self.cable_nets_impl(extra, all_breakers_closed, None)
+    }
+
+    /// Nets with breaker `open` forced open (to measure what passes through it).
+    pub fn cable_nets_breaker_open(&self, open: NodeId) -> CableNets {
+        self.cable_nets_impl(None, false, Some(open))
+    }
+
+    fn cable_nets_impl(&self, extra: Option<(&PortRef, &PortRef)>, all_breakers_closed: bool, force_open: Option<NodeId>) -> CableNets {
         let mut terms: Vec<(NodeId, String)> = vec![];
         for n in self.nodes.values() {
             for p in &self.catalog.get(&n.kind).unwrap().ports {
@@ -347,6 +376,9 @@ impl World {
         };
         for n in self.nodes.values() {
             if is_converter(&n.kind) {
+                continue;
+            }
+            if is_breaker(&n.kind) && (force_open == Some(n.id) || (!all_breakers_closed && !breaker_closed(self, n))) {
                 continue;
             }
             let mine: Vec<usize> =
@@ -388,7 +420,8 @@ impl World {
     }
 
     fn converter_cycle_with(&self, from: &PortRef, to: &PortRef) -> bool {
-        let nets = self.cable_nets_with(Some((from, to)));
+        // Breakers count as closed: closing one later must not make a loop.
+        let nets = self.cable_nets_opts(Some((from, to)), true);
         let edges = self.converter_edges(&nets);
         let mut adj: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
         for (_, a, b) in &edges {

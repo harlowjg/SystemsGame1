@@ -270,3 +270,42 @@ pub fn solve(world: &mut World, dt_game_s: f64) -> Vec<NetState> {
     out.sort_by_key(|n| n.id);
     out
 }
+
+/// Signed watts passing a closed breaker from its in side to its out side: what the out side
+/// uses (consumers, battery charging, converter inputs) less what it supplies (generators,
+/// battery discharge, converter outputs). 0 for an open breaker.
+pub fn through_breaker(world: &World, id: NodeId) -> f64 {
+    let Some(n) = world.nodes.get(&id) else { return 0.0 };
+    if !crate::world::breaker_closed(world, n) {
+        return 0.0;
+    }
+    let nets = world.cable_nets_breaker_open(id);
+    let Some(&side) = nets.net_of.get(&(id, "pout".to_string())) else { return 0.0 };
+    let on_side = |node: NodeId, port: &str| nets.net_of.get(&(node, port.to_string())) == Some(&side);
+    let mut w = 0.0;
+    for m in world.nodes.values() {
+        if m.id == id {
+            continue;
+        }
+        let def = world.catalog.get(&m.kind).unwrap();
+        if is_converter(&m.kind) {
+            if on_side(m.id, "pin") {
+                w += m.st.watts / def.param("eff");
+            }
+            if on_side(m.id, "pout") {
+                w -= m.st.watts;
+            }
+            continue;
+        }
+        let Some(cable) = def.ports.iter().find(|p| p.volts.is_some()) else { continue };
+        if !on_side(m.id, &cable.id) {
+            continue;
+        }
+        if m.kind == "solar" || m.kind == "wind" {
+            w -= m.st.watts;
+        } else if m.kind == "battery" || def.params.contains_key("watts") {
+            w += m.st.watts;
+        }
+    }
+    w
+}
