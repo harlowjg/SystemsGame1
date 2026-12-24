@@ -126,6 +126,8 @@ export interface NodeFrame {
   knobs?: Record<string, number>
   ctl?: { status: MState; pull: boolean; knobs?: Record<string, number> }
   venting?: boolean
+  /** Crates only: items held now, by type (absent when empty). */
+  contents?: Record<string, number>
   /** Converters only: input-side current (`a` is the output side). */
   a_in?: number
 }

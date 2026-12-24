@@ -1,7 +1,7 @@
 mod common;
 use common::*;
 use sg_core::ids::{LinkId, NodeId};
-use sg_core::items::{move_belts, run_machines, SPACING};
+use sg_core::items::{move_belts, run_machines, BeltItem, SPACING};
 use sg_core::world::World;
 
 const DT: f64 = 3.0;
@@ -159,4 +159,75 @@ fn remove_belt_drops_items_no_panic() {
         tick(&mut w);
     }
     assert!(w.nodes[&p].st.blocked);
+}
+
+/// An unpowered press belted into crate A (items laid on the belt, head first), A's output belted
+/// into crate B.
+fn crate_chain(w: &mut World, items: &[&str]) -> (NodeId, NodeId) {
+    let p = at(w, "press");
+    let (a, b) = (at(w, "crate"), at(w, "crate"));
+    let l = belt(w, p, "out", a, "in", 200.0);
+    w.links.get_mut(&l).unwrap().items =
+        items.iter().enumerate().map(|(i, t)| BeltItem { pos: 200.0 - SPACING * i as f64, ty: t.to_string() }).collect();
+    belt(w, a, "out", b, "in", 48.0);
+    (a, b)
+}
+
+#[test]
+fn crate_passes_oldest_first() {
+    let mut w = world();
+    let (a, b) = crate_chain(&mut w, &["plate", "frame", "plate"]);
+    for _ in 0..200 {
+        tick(&mut w);
+    }
+    assert_eq!(w.nodes[&b].st.fifo, vec!["plate", "frame", "plate"]);
+    assert!(w.nodes[&a].st.fifo.is_empty());
+    assert!(w.nodes[&a].st.counts.values().all(|&c| c == 0));
+    assert_eq!(count(&w, b, "plate"), 2);
+}
+
+#[test]
+fn crate_without_output_is_a_sink() {
+    let mut w = world();
+    let p = at(&mut w, "press");
+    let c = at(&mut w, "crate");
+    let l = belt(&mut w, p, "out", c, "in", 100.0);
+    w.links.get_mut(&l).unwrap().items = vec![BeltItem { pos: 100.0, ty: "frame".into() }, BeltItem { pos: 76.0, ty: "frame".into() }];
+    for _ in 0..30 {
+        tick(&mut w);
+    }
+    assert_eq!(count(&w, c, "frame"), 2);
+    assert_eq!(w.nodes[&c].st.fifo.len(), 2);
+    assert_eq!(sg_core::control::readouts(&w, c)["count"], 2.0);
+}
+
+#[test]
+fn goal_counts_each_frame_once() {
+    let mut w = world();
+    w.goals.push(sg_core::snapshot::Goal { id: "frames".into(), label: "x".into(), value: 0.0, target: 3.0, done: false });
+    let (a, b) = crate_chain(&mut w, &["frame", "frame", "frame"]);
+    let mut seen_done = false;
+    for _ in 0..200 {
+        tick(&mut w);
+        w.update_goals();
+        let held = count(&w, a, "frame") + count(&w, b, "frame");
+        assert_eq!(w.goals[0].value, held as f64);
+        seen_done |= w.goals[0].done;
+        assert!(!seen_done || w.goals[0].done, "done must stay latched");
+    }
+    assert!(seen_done);
+    assert_eq!(count(&w, b, "frame"), 3);
+}
+
+#[test]
+fn old_save_crate_rebuilds_queue() {
+    let mut w = world();
+    let c = at(&mut w, "crate");
+    w.nodes.get_mut(&c).unwrap().st.counts = [("frame".to_string(), 2), ("plate".to_string(), 1)].into_iter().collect();
+    let mut v: serde_json::Value = serde_json::from_str(&w.save_json()).unwrap();
+    for n in v["nodes"].as_object_mut().unwrap().values_mut() {
+        n["st"].as_object_mut().unwrap().remove("fifo");
+    }
+    let w2 = World::load_json(&v.to_string()).unwrap();
+    assert_eq!(w2.nodes[&c].st.fifo, vec!["frame", "frame", "plate"]);
 }

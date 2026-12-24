@@ -30,6 +30,10 @@ impl World {
         w.tuning.check(&crate::catalog::Catalog::builtin()).map_err(|e| SimError::bad_request(format!("save is damaged: tuning: {e}")))?;
         w.catalog = w.tuning.apply(&crate::catalog::Catalog::builtin());
         w.check_loaded().map_err(|e| SimError::bad_request(format!("save is damaged: {e}")))?;
+        // Saves from before crate outputs have counts but no queue: rebuild it, by type name.
+        for n in w.nodes.values_mut().filter(|n| n.kind == "crate" && n.st.fifo.is_empty()) {
+            n.st.fifo = n.st.counts.iter().flat_map(|(t, &c)| std::iter::repeat(t.clone()).take(c as usize)).collect();
+        }
         Ok(w)
     }
 

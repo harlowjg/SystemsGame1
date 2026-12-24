@@ -207,8 +207,10 @@ name = "Crate"
 category = "storage"
 w = 100
 h = 80
+# Holds what arrives; with "out" belted on, passes items on oldest first.
 ports = [
   { id = "in", side = "left", dir = "in", kind = "belt" },
+  { id = "out", side = "right", dir = "out", kind = "belt" },
   { id = "d", side = "bottom", dir = "out", kind = "data" },
 ]
 readouts = [ { id = "count", label = "Items", unit = "items" } ]

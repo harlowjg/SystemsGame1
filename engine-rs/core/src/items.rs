@@ -29,6 +29,7 @@ pub fn run_machines(world: &mut World, dt: f64) {
             "press" | "assembler" => machine(world, id, dt),
             "belt-split" => split(world, id),
             "belt-merge" => merge(world, id),
+            "crate" => crate_out(world, id),
             _ => {}
         }
     }
@@ -126,6 +127,32 @@ fn merge(world: &mut World, id: NodeId) {
 }
 
 /// Take an item at the receiving end of a belt, if there is room.
+/// A crate with its output belted on offers its oldest item; unbelted, an offered item goes back.
+fn crate_out(world: &mut World, id: NodeId) {
+    let linked = world.link_at(&PortRef { node: id, port: "out".into() }).is_some();
+    let st = &mut world.nodes.get_mut(&id).unwrap().st;
+    if !linked {
+        if let Some(q) = st.outq.remove("out") {
+            for ty in q.into_iter().rev() {
+                *st.counts.entry(ty.clone()).or_default() += 1;
+                st.fifo.insert(0, ty);
+            }
+        }
+        return;
+    }
+    if qlen(&st.outq, "out") > 0 || st.fifo.is_empty() {
+        return;
+    }
+    let ty = st.fifo.remove(0);
+    if let Some(c) = st.counts.get_mut(&ty) {
+        *c = c.saturating_sub(1);
+        if *c == 0 {
+            st.counts.remove(&ty);
+        }
+    }
+    st.outq.entry("out".into()).or_default().push(ty);
+}
+
 fn accept(world: &mut World, to: &PortRef, ty: &str) -> bool {
     let n = world.nodes.get_mut(&to.node).unwrap();
     let def = world.catalog.get(&n.kind).unwrap();
@@ -136,6 +163,7 @@ fn accept(world: &mut World, to: &PortRef, ty: &str) -> bool {
     let cap = match n.kind.as_str() {
         "crate" => {
             *n.st.counts.entry(ty.into()).or_default() += 1;
+            n.st.fifo.push(ty.into());
             return true;
         }
         "assembler" => def.param("buf_items") as usize,

@@ -289,3 +289,20 @@ describe('tank vent', () => {
     expect(screen.queryByText('Byproduct')).toBeNull()
   })
 })
+
+describe('crate contents', () => {
+  afterEach(cleanup)
+  const crate: KindDef = { kind: 'crate', name: 'Crate', w: 100, h: 80, params: {}, knobs: [], readouts: [{ id: 'count', label: 'Items', unit: 'items' }], ports: [] }
+  const cf = (contents?: Record<string, number>): NodeFrame => ({ id: 'n5', w: 0, a: 0, buf_in: 0, buf_out: 0, readouts: { count: 5 }, contents })
+
+  it('crate_panel_lists_contents', () => {
+    render(<NodePanel node={{ id: 'n5', kind: 'crate', x: 0, y: 0 }} def={crate} frame={cf({ plate: 3, frame: 2 })} knobs={{}} modules={modules} send={() => {}} />)
+    const rows = screen.getAllByRole('listitem').map((li) => li.textContent)
+    expect(rows).toEqual(['frame 2', 'plate 3', 'Total 5'])
+  })
+
+  it('empty_crate_says_empty', () => {
+    render(<NodePanel node={{ id: 'n5', kind: 'crate', x: 0, y: 0 }} def={crate} frame={cf()} knobs={{}} modules={modules} send={() => {}} />)
+    expect(screen.getByText('Empty')).toBeTruthy()
+  })
+})

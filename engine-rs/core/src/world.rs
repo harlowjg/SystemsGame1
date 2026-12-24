@@ -51,8 +51,11 @@ pub struct NodeState {
     /// Tanks: kg vented so far, by material.
     #[serde(default)]
     pub vented_kg: BTreeMap<String, f64>,
-    /// Crate: items received by type.
+    /// Crate: items held now, by type.
     pub counts: BTreeMap<String, u64>,
+    /// Crate: the items held, oldest first (what `out` passes on next).
+    #[serde(default)]
+    pub fifo: Vec<String>,
     /// Machines: what the panel shows, durability 0..1, and whether a controller holds it.
     pub state: crate::machine::MState,
     pub dur: f64,

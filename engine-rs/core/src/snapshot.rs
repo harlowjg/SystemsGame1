@@ -45,6 +45,9 @@ pub struct NodeFrame {
     pub ctl: Option<CtlFrame>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub venting: bool,
+    /// Crates only: items held now, by type.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub contents: BTreeMap<String, u64>,
     /// Converters only: input-side current (`a` is the output side).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub a_in: Option<f64>,
@@ -197,6 +200,7 @@ impl World {
                     knobs: n.knobs.clone(),
                     ctl: n.module.as_ref().map(|c| CtlFrame { status: c.status, pull: c.pull_enough, knobs: c.knob_values() }),
                     venting: n.st.venting,
+                    contents: if n.kind == "crate" { n.st.counts.iter().filter(|(_, &c)| c > 0).map(|(t, &c)| (t.clone(), c)).collect() } else { BTreeMap::new() },
                     a_in: crate::world::is_converter(&n.kind).then_some(n.st.amps_in),
                 }
             })

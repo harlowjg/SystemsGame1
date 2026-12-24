@@ -58,6 +58,27 @@ export interface NodePanelProps {
 
 const MAX_TAPS = 12
 
+/** A crate's items held now: one row per type, by name, then the total. */
+function Contents({ contents }: { contents: Record<string, number> }): React.JSX.Element {
+  const types = Object.keys(contents).sort()
+  const total = types.reduce((s, t) => s + contents[t], 0)
+  return (
+    <>
+      <div className="panel-title">Contents</div>
+      {types.length === 0 ? (
+        <div className="dim">Empty</div>
+      ) : (
+        <ul className="contents">
+          {types.map((t) => (
+            <li key={t}>{`${t} ${contents[t]}`}</li>
+          ))}
+          <li className="contents-total">{`Total ${total}`}</li>
+        </ul>
+      )}
+    </>
+  )
+}
+
 /** "Taps in" / "Taps out" steppers on a bus bar, with a confirm before a shrink unplugs cables. */
 function TapSteppers({ node, request }: { node: LayoutNode; request: (cmd: Record<string, unknown>) => Promise<unknown> }): React.JSX.Element {
   const taps = node.taps ?? { inputs: 4, outputs: 6 }
@@ -124,6 +145,7 @@ export function NodePanel({ node, def, frame, knobs, modules, send, util, reques
           {frame?.venting && <tr><td>{def.kind.startsWith('tank-') ? 'State' : 'Byproduct'}</td><td>venting</td></tr>}
         </tbody>
       </table>
+      {def.kind === 'crate' && <Contents contents={frame?.contents ?? {}} />}
       {def.knobs.length > 0 && <div className="panel-title">Controls</div>}
       {def.knobs.map((k) => (
         <Knob key={k.id} k={k} value={knobs[k.id] ?? k.default} onSet={(v) => send({ cmd: 'set', node: node.id, knob: k.id, value: v })} />
