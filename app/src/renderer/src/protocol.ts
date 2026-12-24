@@ -170,7 +170,36 @@ export class UnsupportedProtocol extends Error {
   }
 }
 
-type Reply = Ack | Catalog | Pong
+export interface NetSample {
+  id: number
+  v_nom: number
+  w_gen: number
+  w_use: number
+  batt_pct: number | null
+  r_pct: number
+}
+export interface MachineSample {
+  kind: string
+  share: Record<string, number>
+  share_pct: Record<string, number>
+  made: number
+}
+export interface Sample {
+  t: number
+  day: number
+  clock: string
+  nets: NetSample[]
+  goal: number | null
+  goal_per_h: number | null
+  machines: Record<string, MachineSample>
+}
+export interface History {
+  type?: 'history'
+  every_s: number
+  samples: Sample[]
+}
+
+type Reply = Ack | Catalog | Pong | History
 interface Pending {
   resolve: (r: Reply) => void
   reject: (e: Error) => void
@@ -253,16 +282,14 @@ export class EngineClient {
         }
         return
       }
-      case 'ack':
-      case 'catalog':
-      case 'pong':
+      default:
+        // Any other reply (ack, catalog, pong, history, or a newer type) answers
+        // the request with its id; without a matching request it is ignored.
         if (waiting && id) {
           this.pending.delete(id)
           waiting.resolve(msg as unknown as Reply)
         }
         return
-      default:
-        return // a reply type from a newer engine: ignore
     }
   }
 }

@@ -14,9 +14,11 @@ export interface HudProps {
   onSave: () => void
   onLoad: () => void
   onFit: () => void
+  statsOpen?: boolean
+  onStats?: () => void
 }
 
-export function Hud({ frame, stopped, send, onRestart, onSave, onLoad, onFit }: HudProps): React.JSX.Element {
+export function Hud({ frame, stopped, send, onRestart, onSave, onLoad, onFit, statsOpen, onStats }: HudProps): React.JSX.Element {
   return (
     <header className="hud">
       {stopped && (
@@ -45,6 +47,11 @@ export function Hud({ frame, stopped, send, onRestart, onSave, onLoad, onFit }: 
           </>
         )}
         <span className="hud-actions">
+          {onStats && (
+            <button className={statsOpen ? 'on' : ''} onClick={onStats}>
+              Stats
+            </button>
+          )}
           <button onClick={onFit}>Fit</button>
           <button onClick={onSave}>Save</button>
           <button onClick={onLoad}>Load</button>

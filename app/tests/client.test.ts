@@ -17,6 +17,14 @@ describe('EngineClient', () => {
     await expect(p).resolves.toMatchObject({ type: 'ack', node: 'n1' })
   })
 
+  it('history_reply_resolves', async () => {
+    const { sent, client } = setup()
+    const p = client.request({ cmd: 'history' })
+    const id = sent[0].id as string
+    client.handle(JSON.stringify({ type: 'history', id, every_s: 600, samples: [] }))
+    await expect(p).resolves.toMatchObject({ type: 'history', every_s: 600 })
+  })
+
   it('error_rejects_matching_request', async () => {
     const { sent, client } = setup()
     const p = client.request({ cmd: 'connect' })

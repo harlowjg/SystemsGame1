@@ -24,6 +24,8 @@ pub struct MachineSample {
     pub kind: String,
     /// Share of the window spent in each state (state names as in frames); sums to 1.
     pub share: BTreeMap<String, f64>,
+    /// The same shares in percent, so the app shows them without arithmetic.
+    pub share_pct: BTreeMap<String, f64>,
     /// Units made in the window: parts for the press and assembler, kg for the
     /// hematite source (ore) and the smelter (Fe).
     pub made: f64,
@@ -144,10 +146,11 @@ impl History {
                 continue;
             }
             let n = a.ticks.max(1) as f64;
-            let share = a.states.into_iter().map(|(k, c)| (k, c as f64 / n)).collect();
+            let share: BTreeMap<String, f64> = a.states.into_iter().map(|(k, c)| (k, c as f64 / n)).collect();
+            let share_pct = share.iter().map(|(k, v)| (k.clone(), v * 100.0)).collect();
             let now = made_so_far(world, id);
             let before = self.last_made.insert(id, now).unwrap_or(now);
-            machines.insert(id, MachineSample { kind: a.kind, share, made: now - before });
+            machines.insert(id, MachineSample { kind: a.kind, share, share_pct, made: now - before });
         }
         let goal = goal_value(world);
         let window_h = self.ticks as f64 * crate::time::GAME_S_PER_TICK / 3600.0;

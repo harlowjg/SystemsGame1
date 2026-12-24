@@ -1,6 +1,7 @@
 import type React from 'react'
-import type { KindDef, KnobDef, LayoutNode, ModuleDef, NodeFrame } from '../protocol'
+import type { KindDef, KnobDef, LayoutNode, MachineSample, ModuleDef, NodeFrame } from '../protocol'
 import { fixed, readoutText, show } from './format'
+import { UtilBar } from './UtilBar'
 
 type Send = (cmd: Record<string, unknown>) => void
 
@@ -30,9 +31,11 @@ export interface NodePanelProps {
   knobs: Record<string, number>
   modules: ModuleDef[]
   send: Send
+  /** The selected machine's newest history sample, if any. */
+  util?: MachineSample
 }
 
-export function NodePanel({ node, def, frame, knobs, modules, send }: NodePanelProps): React.JSX.Element {
+export function NodePanel({ node, def, frame, knobs, modules, send, util }: NodePanelProps): React.JSX.Element {
   const mod = node.module ? modules.find((m) => m.id === node.module) : undefined
   const isMachine = frame?.state !== undefined
   return (
@@ -60,6 +63,12 @@ export function NodePanel({ node, def, frame, knobs, modules, send }: NodePanelP
       {def.knobs.map((k) => (
         <Knob key={k.id} k={k} value={knobs[k.id] ?? k.default} onSet={(v) => send({ cmd: 'set', node: node.id, knob: k.id, value: v })} />
       ))}
+      {isMachine && util && (
+        <div className="util-row" title="Share of the last 10 game minutes in each state">
+          <span className="util-name">Last 10 min</span>
+          <UtilBar share={util.share} pct={util.share_pct} />
+        </div>
+      )}
       {isMachine && <button onClick={() => send({ cmd: 'repair', node: node.id })}>Repair</button>}
       {mod && (
         <>

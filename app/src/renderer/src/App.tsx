@@ -7,8 +7,10 @@ import { client, command, connect, say } from './engineClient'
 import { Hud } from './panels/Hud'
 import { NodePanel } from './panels/NodePanel'
 import { Palette } from './panels/Palette'
+import { StatsPanel } from './panels/StatsPanel'
 import { StatusBar } from './panels/StatusBar'
 import { show } from './panels/format'
+import type { History } from './protocol'
 import { store, useStore } from './store'
 
 function fit(): void {
@@ -39,6 +41,24 @@ export function App(): React.JSX.Element {
     connect().catch((e) => say(String(e)))
   }, [])
   useAutosave()
+  const [statsOpen, setStatsOpen] = useState(false)
+  const [history, setHistory] = useState<History>()
+  // History: poll while the Stats panel is open, otherwise every 10 s for the node panel.
+  useEffect(() => {
+    let live = true
+    const pull = (): void => {
+      client
+        .request({ cmd: 'history' })
+        .then((h) => live && setHistory(h as History))
+        .catch(() => {})
+    }
+    pull()
+    const t = setInterval(pull, statsOpen ? 2000 : 10000)
+    return () => {
+      live = false
+      clearInterval(t)
+    }
+  }, [statsOpen])
 
   const restart = async (): Promise<void> => {
     await window.sg.restart()
@@ -71,15 +91,25 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="app">
-      <Hud frame={s.frame} stopped={s.engineStopped} send={(c) => void command(c)} onRestart={() => void restart()} onSave={() => void save()} onLoad={() => void load()} onFit={fit} />
+      <Hud frame={s.frame} stopped={s.engineStopped} send={(c) => void command(c)} onRestart={() => void restart()} onSave={() => void save()} onLoad={() => void load()} onFit={fit} statsOpen={statsOpen} onStats={() => setStatsOpen((o) => !o)} />
       {s.catalog ? <Palette catalog={s.catalog} /> : <div className="palette">Connecting…</div>}
       <main className="stage">
         <FactoryCanvas ui={ui} setUi={setUi} />
         {msg && <div className="toast">{msg}</div>}
       </main>
       <aside className="side">
-        {node && def && s.catalog ? (
-          <NodePanel node={node} def={def} frame={nf} knobs={nf?.knobs ?? {}} modules={s.catalog.modules} send={(c) => void command(c)} />
+        {statsOpen ? (
+          <StatsPanel history={history} />
+        ) : node && def && s.catalog ? (
+          <NodePanel
+            node={node}
+            def={def}
+            frame={nf}
+            knobs={nf?.knobs ?? {}}
+            modules={s.catalog.modules}
+            send={(c) => void command(c)}
+            util={history?.samples[history.samples.length - 1]?.machines[node.id]}
+          />
         ) : link ? (
           <div className="node-panel">
             <div className="panel-heading">{link.kind} <span className="dim">{link.id}</span></div>

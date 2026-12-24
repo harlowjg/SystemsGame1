@@ -13,15 +13,20 @@ export const STYLE = {
   bg: '#14151f',
   grid: '#1d2030',
   node: { fill: '#23263a', border: '#4b5563', selected: '#ffffff', title: '#e5e7eb', text: '#cbd5e1', venting: '#fbbf24' },
+  /** Machine states. Validated (dataviz validate_palette, dark, surface #1b1d2b) in the
+   *  stack order STATE_ORDER; "off" is a neutral grey outside the categorical set. */
   state: {
-    running: '#4ade80',
-    starved: '#facc15',
-    blocked: '#f97316',
-    'low-power': '#fb7185',
-    off: '#6b7280',
-    held: '#60a5fa',
-    broken: '#ef4444'
+    broken: '#eb6263',
+    running: '#338ced',
+    starved: '#e76624',
+    blocked: '#00a888',
+    'low-power': '#d28e05',
+    held: '#e24d8b',
+    off: '#6b7280'
   } as Record<MState, string>,
+  /** Chart series, in fixed order (validated on the panel surface). */
+  series: ['#338ced', '#e76624'],
+  chart: { surface: '#1b1d2b', grid: '#303030', axis: '#474747', ink: '#efefef', ink2: '#9c9c9c' },
   ctlText: '#0f172a',
   item: { plate: '#cbd5e1', frame: '#43a047', other: '#e5e7eb', outline: '#111827' } as Record<string, string>,
   selectedLink: '#ffffff55',
@@ -53,6 +58,9 @@ export const STYLE = {
   },
   label: { bg: '#0f172aee', text: '#e5e7eb', border: '#475569' }
 }
+
+/** Stack order of machine states in utilisation bars (adjacent pairs validated). */
+export const STATE_ORDER: MState[] = ['broken', 'running', 'starved', 'blocked', 'low-power', 'held', 'off']
 
 /** The band stripes for a voltage: `count` 4 px stripes 3 px apart, then a 24 px gap. */
 export function bandDash(volts: number | undefined): { color: string; dash: number[] } | undefined {

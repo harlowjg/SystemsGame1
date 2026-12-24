@@ -48,6 +48,9 @@ fn shares_sum_to_one() {
     for (id, m) in &last.machines {
         let sum: f64 = m.share.values().sum();
         assert!((sum - 1.0).abs() < 1e-9, "{id}: {sum}");
+        for (k, v) in &m.share {
+            assert_eq!(m.share_pct[k], v * 100.0);
+        }
     }
     assert!(!last.nets.is_empty());
     assert!(last.goal.is_some() && last.goal_per_h.is_some());
