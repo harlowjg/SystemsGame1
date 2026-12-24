@@ -20,6 +20,7 @@ impl World {
         flow::produce_flows(self, dt);
         items::run_machines(self, dt);
         flow::move_pipes(self, dt);
+        flow::vent_tanks(self, dt);
         items::move_belts(self, dt);
         machine::update_states_and_wear(self, dt);
         self.update_goals();

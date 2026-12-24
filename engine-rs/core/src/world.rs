@@ -48,6 +48,9 @@ pub struct NodeState {
     /// Bulk output so far in kg (ore from a source, Fe from a smelter).
     #[serde(default)]
     pub made_kg: f64,
+    /// Tanks: kg vented so far, by material.
+    #[serde(default)]
+    pub vented_kg: BTreeMap<String, f64>,
     /// Crate: items received by type.
     pub counts: BTreeMap<String, u64>,
     /// Machines: what the panel shows, durability 0..1, and whether a controller holds it.

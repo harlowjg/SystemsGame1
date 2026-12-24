@@ -1,6 +1,7 @@
 mod common;
 use common::*;
-use sg_core::flow::{move_pipes, produce_flows};
+use sg_core::flow::{move_pipes, produce_flows, room, vent_tanks};
+use sg_core::world::PortRef;
 use sg_core::world::World;
 
 const DT: f64 = 3.0;
@@ -129,4 +130,74 @@ fn pipe_respects_receiver_accepts() {
     set_out(&mut w, m2, "out", "O", 10.0);
     move_pipes(&mut w, 3.0);
     assert_eq!(kg(&w, t, "out", "O"), 0.0, "Fe tank took O");
+}
+
+/// A tick with tank venting, in step order.
+fn tick_vent(w: &mut World, n: usize) {
+    for _ in 0..n {
+        produce_flows(w, DT);
+        move_pipes(w, DT);
+        vent_tanks(w, DT);
+    }
+}
+
+fn set_vent(w: &mut World, t: sg_core::ids::NodeId, v: f64) {
+    w.set_knob(t, "vent", v).unwrap();
+}
+
+#[test]
+fn closed_tank_blocks_when_full() {
+    let mut w = world();
+    let o = at(&mut w, "tank-o");
+    let cap = w.kind_of(o).unwrap().param("cap_kg");
+    set_out(&mut w, o, "out", "O", cap);
+    assert_eq!(w.nodes[&o].knobs["vent"], 0.0);
+    assert_eq!(room(&w, &PortRef { node: o, port: "in".into() }), 0.0);
+}
+
+#[test]
+fn relief_never_blocks() {
+    let mut w = world();
+    let (sm, _, o) = smelter_line(&mut w);
+    let cap = w.kind_of(o).unwrap().param("cap_kg");
+    set_out(&mut w, o, "out", "O", cap);
+    set_vent(&mut w, o, 1.0);
+    let l = w.link_at(&PortRef { node: o, port: "in".into() }).unwrap().id;
+    let mut delivered = 0.0;
+    for _ in 0..20 {
+        tick_vent(&mut w, 1);
+        assert!(!w.nodes[&sm].st.blocked);
+        assert!((kg(&w, o, "out", "O") - cap).abs() < 1e-9);
+        delivered += w.links[&l].rate_kg_min * DT / 60.0;
+    }
+    assert!(delivered > 0.0);
+    assert!((w.nodes[&o].st.vented_kg["O"] - delivered).abs() < 1e-9);
+    assert!(w.nodes[&o].st.venting);
+}
+
+#[test]
+fn open_drains_at_rate() {
+    let mut w = world();
+    let fe = at(&mut w, "tank-fe");
+    set_out(&mut w, fe, "out", "Fe", 100.0);
+    set_vent(&mut w, fe, 2.0);
+    tick_vent(&mut w, 1);
+    assert!((kg(&w, fe, "out", "Fe") - (100.0 - 30.0 * 3.0 / 60.0)).abs() < 1e-9);
+    assert!(w.nodes[&fe].st.venting);
+    tick_vent(&mut w, 80);
+    assert!(kg(&w, fe, "out", "Fe").abs() < 1e-9);
+    assert!(!w.nodes[&fe].st.venting);
+    assert!((w.nodes[&fe].st.vented_kg["Fe"] - 100.0).abs() < 1e-9);
+}
+
+#[test]
+fn old_save_tank_reads_closed() {
+    let mut w = world();
+    let o = at(&mut w, "tank-o");
+    let cap = w.kind_of(o).unwrap().param("cap_kg");
+    w.nodes.get_mut(&o).unwrap().knobs.remove("vent");
+    set_out(&mut w, o, "out", "O", cap + 5.0);
+    assert_eq!(room(&w, &PortRef { node: o, port: "in".into() }), 0.0);
+    vent_tanks(&mut w, DT);
+    assert_eq!(kg(&w, o, "out", "O"), cap + 5.0);
 }

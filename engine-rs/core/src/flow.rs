@@ -25,6 +25,8 @@ pub fn room(world: &World, r: &PortRef) -> f64 {
     let n = &world.nodes[&r.node];
     let def = world.catalog.get(&n.kind).unwrap();
     match n.kind.as_str() {
+        // Relief and Open take everything; vent_tanks spills what is over the cap.
+        "tank-fe" | "tank-o" if vent_mode(n) >= 1.0 => f64::INFINITY,
         "tank-fe" | "tank-o" => def.param("cap_kg") - total(n.st.outbuf.get("out")),
         "pipe-split" | "pipe-merge" | "valve" => SPLIT_BUF_KG - total(n.st.inbuf.get(&r.port)),
         _ => match def.params.get("buf_kg") {
@@ -33,6 +35,39 @@ pub fn room(world: &World, r: &PortRef) -> f64 {
         },
     }
     .max(0.0)
+}
+
+/// A tank's vent knob: 0 Closed, 1 Relief, 2 Open (saves from before venting read Closed).
+fn vent_mode(n: &crate::world::Node) -> f64 {
+    n.knobs.get("vent").copied().unwrap_or(0.0)
+}
+
+/// Tanks on Relief spill what is above `cap_kg`; on Open they also drain `vent_kg_min`.
+/// Runs after `move_pipes`; `venting` is set on a tick a tank let anything go.
+pub fn vent_tanks(world: &mut World, dt: f64) {
+    let ids: Vec<NodeId> = world.nodes.values().filter(|n| n.kind.starts_with("tank-")).map(|n| n.id).collect();
+    for id in ids {
+        let def = world.kind_of(id).unwrap();
+        let (cap, rate) = (def.param("cap_kg"), def.params.get("vent_kg_min").copied().unwrap_or(0.0));
+        let n = world.nodes.get_mut(&id).unwrap();
+        let mode = vent_mode(n);
+        let stock = n.st.outbuf.entry("out".into()).or_default();
+        let have: f64 = stock.values().sum();
+        let mut spill = if mode >= 1.0 { (have - cap).max(0.0) } else { 0.0 };
+        if mode >= 2.0 {
+            spill = (spill + rate * dt / 60.0).min(have);
+        }
+        n.st.venting = spill > 1e-12;
+        if !n.st.venting {
+            continue;
+        }
+        // Each material gives up its share of the stock.
+        for (mat, kg) in stock.iter_mut() {
+            let out = spill * *kg / have;
+            *kg = (*kg - out).max(0.0);
+            *n.st.vented_kg.entry(mat.clone()).or_default() += out;
+        }
+    }
 }
 
 fn deposit(world: &mut World, r: &PortRef, mat: &str, kg: f64) {

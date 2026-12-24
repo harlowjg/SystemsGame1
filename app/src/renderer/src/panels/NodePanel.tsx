@@ -7,8 +7,25 @@ import { UtilBar } from './UtilBar'
 
 type Send = (cmd: Record<string, unknown>) => void
 
+const VENT_MODES = ['Closed', 'Relief', 'Open']
+
 function Knob({ k, value, onSet }: { k: KnobDef; value: number; onSet: (v: number) => void }): React.JSX.Element {
   const id = `knob-${k.id}`
+  if (k.id === 'vent') {
+    // A tank's vent: one of three modes, the current one lit.
+    return (
+      <div className="knob">
+        <span>{k.label}</span>
+        <span className="modes" role="group" aria-label={k.label}>
+          {VENT_MODES.map((m, i) => (
+            <button key={m} aria-pressed={Math.round(value) === i} className={Math.round(value) === i ? 'mode on' : 'mode'} onClick={() => onSet(i)}>
+              {m}
+            </button>
+          ))}
+        </span>
+      </div>
+    )
+  }
   if (k.min === 0 && k.max === 1 && k.step === 1) {
     return (
       <label className="knob" htmlFor={id}>
@@ -104,7 +121,7 @@ export function NodePanel({ node, def, frame, knobs, modules, send, util, reques
             .map((r) => (
               <tr key={r.id}><td>{r.label}</td><td>{readoutText(frame?.readouts[r.id], r.unit)}</td></tr>
             ))}
-          {frame?.venting && <tr><td>Byproduct</td><td>venting</td></tr>}
+          {frame?.venting && <tr><td>{def.kind.startsWith('tank-') ? 'State' : 'Byproduct'}</td><td>venting</td></tr>}
         </tbody>
       </table>
       {def.knobs.length > 0 && <div className="panel-title">Controls</div>}

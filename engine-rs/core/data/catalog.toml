@@ -127,13 +127,16 @@ name = "Fe tank"
 category = "storage"
 w = 110
 h = 80
-params = { cap_kg = 1000 }
+params = { cap_kg = 1000, vent_kg_min = 30 }
 ports = [
   { id = "in", side = "left", dir = "in", kind = "pipe", accepts = ["Fe"] },
   { id = "out", side = "right", dir = "out", kind = "pipe", accepts = ["Fe"] },
   { id = "d", side = "bottom", dir = "out", kind = "data" },
 ]
-readouts = [ { id = "kg", label = "Stored", unit = "kg" } ]
+# vent: 0 Closed (a full tank blocks its input), 1 Relief (takes all inflow, vents above cap_kg),
+# 2 Open (also drains vent_kg_min until empty).
+knobs = [ { id = "vent", label = "Vent", min = 0, max = 2, step = 1, default = 0 } ]
+readouts = [ { id = "kg", label = "Stored", unit = "kg" }, { id = "vented", label = "Vented", unit = "kg" } ]
 
 [[kind]]
 kind = "tank-o"
@@ -141,13 +144,16 @@ name = "O tank"
 category = "storage"
 w = 110
 h = 80
-params = { cap_kg = 1000 }
+params = { cap_kg = 1000, vent_kg_min = 30 }
 ports = [
   { id = "in", side = "left", dir = "in", kind = "pipe", accepts = ["O"] },
   { id = "out", side = "right", dir = "out", kind = "pipe", accepts = ["O"] },
   { id = "d", side = "bottom", dir = "out", kind = "data" },
 ]
-readouts = [ { id = "kg", label = "Stored", unit = "kg" } ]
+# vent: 0 Closed (a full tank blocks its input), 1 Relief (takes all inflow, vents above cap_kg),
+# 2 Open (also drains vent_kg_min until empty).
+knobs = [ { id = "vent", label = "Vent", min = 0, max = 2, step = 1, default = 0 } ]
+readouts = [ { id = "kg", label = "Stored", unit = "kg" }, { id = "vented", label = "Vented", unit = "kg" } ]
 
 [[kind]]
 kind = "press"

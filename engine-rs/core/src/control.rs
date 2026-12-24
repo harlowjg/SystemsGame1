@@ -194,6 +194,7 @@ pub fn readouts(world: &World, id: NodeId) -> BTreeMap<String, f64> {
         }
         "tank-fe" | "tank-o" => {
             r.insert("kg".into(), total(st.outbuf.get("out")));
+            r.insert("vented".into(), st.vented_kg.values().sum());
         }
         "crate" => {
             r.insert("count".into(), st.counts.values().sum::<u64>() as f64);

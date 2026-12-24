@@ -260,3 +260,32 @@ describe('bus taps', () => {
     expect((screen.getByLabelText('Fewer taps in') as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe('tank vent', () => {
+  afterEach(cleanup)
+  const tank: KindDef = {
+    kind: 'tank-o', name: 'O tank', w: 110, h: 80, params: { cap_kg: 1000, vent_kg_min: 30 },
+    knobs: [{ id: 'vent', label: 'Vent', min: 0, max: 2, step: 1, default: 0 }],
+    readouts: [{ id: 'kg', label: 'Stored', unit: 'kg' }, { id: 'vented', label: 'Vented', unit: 'kg' }],
+    ports: []
+  }
+  const tf: NodeFrame = { id: 'n4', w: 0, a: 0, buf_in: 0, buf_out: 0, venting: true, readouts: { kg: 1000, vented: 12.5 } }
+
+  it('vent_selector_sends_mode', () => {
+    const send = vi.fn()
+    render(<NodePanel node={{ id: 'n4', kind: 'tank-o', x: 0, y: 0 }} def={tank} frame={tf} knobs={{ vent: 0 }} modules={modules} send={send} />)
+    expect(screen.getByText('Closed').getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('Relief').getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByText('Relief'))
+    expect(send).toHaveBeenCalledWith({ cmd: 'set', node: 'n4', knob: 'vent', value: 1 })
+    fireEvent.click(screen.getByText('Open'))
+    expect(send).toHaveBeenCalledWith({ cmd: 'set', node: 'n4', knob: 'vent', value: 2 })
+  })
+
+  it('venting_tank_shows_state', () => {
+    render(<NodePanel node={{ id: 'n4', kind: 'tank-o', x: 0, y: 0 }} def={tank} frame={tf} knobs={{ vent: 2 }} modules={modules} send={() => {}} />)
+    expect(screen.getByText('12.5 kg')).toBeTruthy()
+    expect(screen.getByText('venting')).toBeTruthy()
+    expect(screen.queryByText('Byproduct')).toBeNull()
+  })
+})
