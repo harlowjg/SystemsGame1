@@ -199,6 +199,20 @@ pub fn readouts(world: &World, id: NodeId) -> BTreeMap<String, f64> {
         "crate" => {
             r.insert("count".into(), st.counts.values().sum::<u64>() as f64);
         }
+        k if k.starts_with("load-") => {
+            r.insert("w".into(), st.watts);
+            r.insert("wh".into(), st.wh);
+        }
+        "drain" => {
+            let inp = world.link_at(&PortRef { node: id, port: "in".into() });
+            r.insert("rate".into(), inp.map_or(0.0, |l| l.rate_kg_min));
+            r.insert("taken".into(), st.taken);
+        }
+        "item-sink" => {
+            // Items taken over the last game minute.
+            r.insert("rate".into(), st.taken_at.len() as f64);
+            r.insert("taken".into(), st.taken);
+        }
         "readout" => {
             r.insert("value".into(), st.data_in.get("din").copied().unwrap_or(0.0));
         }

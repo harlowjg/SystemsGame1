@@ -28,6 +28,8 @@ pub fn room(world: &World, r: &PortRef) -> f64 {
         // Relief and Open take everything; vent_tanks spills what is over the cap.
         "tank-fe" | "tank-o" if vent_mode(n) >= 1.0 => f64::INFINITY,
         "tank-fe" | "tank-o" => def.param("cap_kg") - total(n.st.outbuf.get("out")),
+        // A drain takes up to its rate each (fixed) tick and keeps nothing.
+        "drain" => crate::world::sink_rate(world, n, "rate") * crate::time::GAME_S_PER_TICK / 60.0,
         "pipe-split" | "pipe-merge" | "valve" => SPLIT_BUF_KG - total(n.st.inbuf.get(&r.port)),
         _ => match def.params.get("buf_kg") {
             Some(cap) => cap - total(n.st.inbuf.get(&r.port)),
@@ -72,6 +74,10 @@ pub fn vent_tanks(world: &mut World, dt: f64) {
 
 fn deposit(world: &mut World, r: &PortRef, mat: &str, kg: f64) {
     let n = world.nodes.get_mut(&r.node).unwrap();
+    if n.kind == "drain" {
+        n.st.taken += kg;
+        return;
+    }
     let buf = if n.kind.starts_with("tank-") { n.st.outbuf.entry("out".into()) } else { n.st.inbuf.entry(r.port.clone()) };
     *buf.or_default().entry(mat.to_string()).or_default() += kg;
 }

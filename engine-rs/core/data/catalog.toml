@@ -456,3 +456,85 @@ ports = [
 ]
 knobs = [ { id = "open", label = "Open", min = 0, max = 1, step = 1, default = 1 } ]
 readouts = [ { id = "flow", label = "Flow", unit = "kg/min" } ]
+
+# Test sinks (spec section 8). `run` as for breakers (unconnected ignored, connected and <= 0
+# pauses); `set`, when connected, replaces the rate knob, clamped to its range. What they take is
+# neither waste nor goal progress.
+
+[[kind]]
+kind = "load-12"
+name = "Load bank 12 V"
+category = "test"
+w = 80
+h = 60
+params = { watts = 0 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 12 },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "set", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "On", min = 0, max = 1, step = 1, default = 1 }, { id = "watts", label = "Watts", min = 0, max = 2000, step = 10, default = 200 } ]
+readouts = [ { id = "w", label = "Power", unit = "W" }, { id = "wh", label = "Energy", unit = "Wh" } ]
+
+[[kind]]
+kind = "load-24"
+name = "Load bank 24 V"
+category = "test"
+w = 80
+h = 60
+params = { watts = 0 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 24 },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "set", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "On", min = 0, max = 1, step = 1, default = 1 }, { id = "watts", label = "Watts", min = 0, max = 2000, step = 10, default = 200 } ]
+readouts = [ { id = "w", label = "Power", unit = "W" }, { id = "wh", label = "Energy", unit = "Wh" } ]
+
+[[kind]]
+kind = "load-48"
+name = "Load bank 48 V"
+category = "test"
+w = 80
+h = 60
+params = { watts = 0 }
+ports = [
+  { id = "pin", side = "left", dir = "in", kind = "cable", volts = 48 },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "set", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "On", min = 0, max = 1, step = 1, default = 1 }, { id = "watts", label = "Watts", min = 0, max = 2000, step = 10, default = 200 } ]
+readouts = [ { id = "w", label = "Power", unit = "W" }, { id = "wh", label = "Energy", unit = "Wh" } ]
+
+[[kind]]
+kind = "drain"
+name = "Pipe drain"
+category = "test"
+w = 80
+h = 60
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "pipe" },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "set", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "On", min = 0, max = 1, step = 1, default = 1 }, { id = "rate", label = "Rate", min = 0, max = 120, step = 1, default = 30 } ]
+readouts = [ { id = "rate", label = "Rate", unit = "kg/min" }, { id = "taken", label = "Taken", unit = "kg" } ]
+
+[[kind]]
+kind = "item-sink"
+name = "Item sink"
+category = "test"
+w = 80
+h = 60
+ports = [
+  { id = "in", side = "left", dir = "in", kind = "belt" },
+  { id = "run", side = "top", dir = "in", kind = "data" },
+  { id = "set", side = "top", dir = "in", kind = "data" },
+  { id = "d", side = "bottom", dir = "out", kind = "data" },
+]
+knobs = [ { id = "on", label = "On", min = 0, max = 1, step = 1, default = 1 }, { id = "rate", label = "Rate", min = 0, max = 60, step = 1, default = 10 } ]
+readouts = [ { id = "rate", label = "Rate", unit = "items/min" }, { id = "taken", label = "Taken", unit = "items" } ]

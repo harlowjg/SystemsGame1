@@ -60,6 +60,15 @@ pub struct NodeState {
     pub state: crate::machine::MState,
     pub dur: f64,
     pub held: bool,
+    /// Test sinks: total taken (kg for a drain, items for an item sink).
+    #[serde(default)]
+    pub taken: f64,
+    /// Load banks: energy drawn so far, Wh.
+    #[serde(default)]
+    pub wh: f64,
+    /// Item sinks: game times (s) of the items taken in the last game minute.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken_at: Vec<f64>,
     /// Values arriving at data input ports (port → value); 0 when unconnected.
     pub data_in: BTreeMap<String, f64>,
 }
@@ -192,6 +201,20 @@ pub fn run_ok(world: &World, n: &Node) -> bool {
 /// A breaker passes power when switched on and its run input (if wired) is high.
 pub fn breaker_closed(world: &World, n: &Node) -> bool {
     n.knobs.get("on").copied().unwrap_or(1.0) >= 0.5 && run_ok(world, n)
+}
+
+/// What a test sink is set to take (its `knob`: "watts" or "rate"): 0 when switched off or held
+/// by `run`; otherwise the `set` input when wired (clamped to the knob's range), else the knob.
+pub fn sink_rate(world: &World, n: &Node, knob: &str) -> f64 {
+    if n.knobs.get("on").copied().unwrap_or(1.0) < 0.5 || !run_ok(world, n) {
+        return 0.0;
+    }
+    let set_wired = world.link_at(&PortRef { node: n.id, port: "set".into() }).is_some();
+    let value = n.knobs.get(knob).copied().unwrap_or(0.0);
+    match world.catalog.get(&n.kind).and_then(|d| d.knob(knob)) {
+        Some(k) if set_wired => n.st.data_in.get("set").copied().unwrap_or(0.0).clamp(k.min, k.max),
+        _ => value,
+    }
 }
 
 pub fn is_converter(kind: &str) -> bool {

@@ -30,6 +30,7 @@ pub fn run_machines(world: &mut World, dt: f64) {
             "belt-split" => split(world, id),
             "belt-merge" => merge(world, id),
             "crate" => crate_out(world, id),
+            "item-sink" => sink_credit(world, id, dt),
             _ => {}
         }
     }
@@ -127,6 +128,16 @@ fn merge(world: &mut World, id: NodeId) {
 }
 
 /// Take an item at the receiving end of a belt, if there is room.
+/// An item sink earns `rate * dt / 60` credit a tick, never banking more than one tick's worth
+/// (or one item), and forgets items taken over a game minute ago.
+fn sink_credit(world: &mut World, id: NodeId, dt: f64) {
+    let q = crate::world::sink_rate(world, &world.nodes[&id], "rate") * dt / 60.0;
+    let now = world.clock.game_s;
+    let st = &mut world.nodes.get_mut(&id).unwrap().st;
+    st.taken_at.retain(|&t| t > now - 60.0);
+    st.acc = if q > 0.0 { (st.acc + q).min(q.max(1.0)) } else { 0.0 };
+}
+
 /// A crate with its output belted on offers its oldest item; unbelted, an offered item goes back.
 fn crate_out(world: &mut World, id: NodeId) {
     let linked = world.link_at(&PortRef { node: id, port: "out".into() }).is_some();
@@ -154,6 +165,7 @@ fn crate_out(world: &mut World, id: NodeId) {
 }
 
 fn accept(world: &mut World, to: &PortRef, ty: &str) -> bool {
+    let now = world.clock.game_s;
     let n = world.nodes.get_mut(&to.node).unwrap();
     let def = world.catalog.get(&n.kind).unwrap();
     let port = def.port(&to.port).unwrap();
@@ -161,6 +173,16 @@ fn accept(world: &mut World, to: &PortRef, ty: &str) -> bool {
         return false;
     }
     let cap = match n.kind.as_str() {
+        "item-sink" => {
+            // One item per whole credit; with none, the belt waits as at any full input.
+            if n.st.acc < 1.0 - EPS {
+                return false;
+            }
+            n.st.acc -= 1.0;
+            n.st.taken += 1.0;
+            n.st.taken_at.push(now);
+            return true;
+        }
         "crate" => {
             *n.st.counts.entry(ty.into()).or_default() += 1;
             n.st.fifo.push(ty.into());

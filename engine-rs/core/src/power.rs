@@ -27,6 +27,9 @@ pub fn demand_w(world: &World, id: NodeId) -> f64 {
     let n = &world.nodes[&id];
     let def = world.catalog.get(&n.kind).unwrap();
     let Some(w) = def.params.get("watts") else { return 0.0 };
+    if n.kind.starts_with("load-") {
+        return crate::world::sink_rate(world, n, "watts");
+    }
     let power = n.knobs.get("power").copied().unwrap_or(1.0);
     let speed = n.knobs.get("speed").copied().unwrap_or(1.0);
     let ctl = if n.module.is_some() { world.tuning.controller_w * power } else { 0.0 };
@@ -226,6 +229,7 @@ pub fn solve(world: &mut World, dt_game_s: f64) -> Vec<NetState> {
             let st = &mut world.nodes.get_mut(&c).unwrap().st;
             st.power_r = r;
             st.watts = w;
+            st.wh += w * dt_h;
             st.amps = if v > 0.0 { w / v } else { 0.0 };
         }
         for c in &net.exports {
