@@ -23,3 +23,11 @@ export function fixed(v: number | null | undefined, unit: Unit, width = 0): stri
 export function unitOf(u: string): Unit | undefined {
   return u in DECIMALS ? (u as Unit) : undefined
 }
+
+/** A catalog readout with its unit's fixed decimals (other units: two decimals). */
+export function readoutText(v: number | null | undefined, unit: string): string {
+  const u = unitOf(unit)
+  if (u) return fixed(v, u)
+  const num = v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(2)
+  return `${num} ${unit}`.trimEnd()
+}

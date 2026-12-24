@@ -1,5 +1,5 @@
 // Draws the factory from layout + frame. Every number drawn comes from the engine.
-import { fixed, unitOf } from '../panels/format'
+import { fixed, readoutText } from '../panels/format'
 import type { BeltFrame, Catalog, Frame, KindDef, Layout, LayoutLink, NodeFrame } from '../protocol'
 import { hitLink, kindOf, pointAlong, portPos, type Pt } from './geometry'
 import type { UiState } from './interact'
@@ -17,11 +17,6 @@ export interface DrawInput {
   now: number
 }
 
-/** A readout with the unit's fixed decimals (other units: two decimals). */
-function readoutText(v: number, unit: string): string {
-  const u = unitOf(unit)
-  return u ? fixed(v, u) : `${v.toFixed(2)} ${unit}`.trimEnd()
-}
 
 function polyline(ctx: CanvasRenderingContext2D, path: number[]): void {
   ctx.beginPath()

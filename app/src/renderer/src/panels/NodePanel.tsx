@@ -1,6 +1,6 @@
 import type React from 'react'
 import type { KindDef, KnobDef, LayoutNode, ModuleDef, NodeFrame } from '../protocol'
-import { show } from './format'
+import { fixed, readoutText, show } from './format'
 
 type Send = (cmd: Record<string, unknown>) => void
 
@@ -43,15 +43,15 @@ export function NodePanel({ node, def, frame, knobs, modules, send }: NodePanelP
         <tbody>
           {frame && (
             <>
-              <tr><td>Power</td><td>{`${show(frame.w)} W`}</td></tr>
-              <tr><td>Current</td><td>{`${show(frame.a)} A`}</td></tr>
+              <tr><td>Power</td><td>{fixed(frame.w, 'W')}</td></tr>
+              <tr><td>Current</td><td>{fixed(frame.a, 'A')}</td></tr>
             </>
           )}
-          {frame?.dur !== undefined && <tr><td>Durability</td><td>{`${show(frame.readouts.dur)} %`}</td></tr>}
+          {frame?.dur !== undefined && <tr><td>Durability</td><td>{fixed(frame.readouts.dur, '%')}</td></tr>}
           {def.readouts
             .filter((r) => !['state', 'w', 'a', 'dur'].includes(r.id))
             .map((r) => (
-              <tr key={r.id}><td>{r.label}</td><td>{`${show(frame?.readouts[r.id])} ${r.unit}`.trim()}</td></tr>
+              <tr key={r.id}><td>{r.label}</td><td>{readoutText(frame?.readouts[r.id], r.unit)}</td></tr>
             ))}
           {frame?.venting && <tr><td>Byproduct</td><td>venting</td></tr>}
         </tbody>

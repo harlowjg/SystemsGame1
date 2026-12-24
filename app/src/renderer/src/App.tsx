@@ -7,6 +7,7 @@ import { client, command, connect, say } from './engineClient'
 import { Hud } from './panels/Hud'
 import { NodePanel } from './panels/NodePanel'
 import { Palette } from './panels/Palette'
+import { StatusBar } from './panels/StatusBar'
 import { show } from './panels/format'
 import { store, useStore } from './store'
 
@@ -97,6 +98,7 @@ export function App(): React.JSX.Element {
           <div className="dim">Select a part to see its panel.{s.engineVersion && <div>Engine {s.engineVersion}</div>}</div>
         )}
       </aside>
+      <StatusBar frame={s.frame} />
     </div>
   )
 }

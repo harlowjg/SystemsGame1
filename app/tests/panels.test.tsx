@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Hud } from '../src/renderer/src/panels/Hud'
 import { NodePanel } from '../src/renderer/src/panels/NodePanel'
+import { StatusBar } from '../src/renderer/src/panels/StatusBar'
+import { fixed } from '../src/renderer/src/panels/format'
 import type { Frame, KindDef, NodeFrame } from '../src/renderer/src/protocol'
 
 afterEach(cleanup)
@@ -23,9 +25,9 @@ const frame = { type: 'frame', seq: 1, t: 0, day: 2, clock: '13:05', speed: 1, s
 describe('NodePanel', () => {
   it('node_panel_shows_frame_values_only', () => {
     render(<NodePanel node={{ id: 'n1', kind: 'press', x: 0, y: 0 }} def={press} frame={nf} knobs={{ power: 1, speed: 1 }} modules={modules} send={() => {}} />)
-    expect(screen.getByText('123.4 W')).toBeTruthy()
-    expect(screen.getByText('999 A')).toBeTruthy()
-    expect(screen.getByText('17.25 kg')).toBeTruthy()
+    expect(screen.getByText('123 W')).toBeTruthy()
+    expect(screen.getByText('999.00 A')).toBeTruthy()
+    expect(screen.getByText('17.3 kg')).toBeTruthy()
     expect(screen.getByText('50 %')).toBeTruthy()
     expect(screen.getByText('blocked')).toBeTruthy()
   })
@@ -66,5 +68,60 @@ describe('Hud', () => {
     expect(screen.getByText(/Engine stopped/)).toBeTruthy()
     fireEvent.click(screen.getByText('Restart'))
     expect(onRestart).toHaveBeenCalled()
+  })
+})
+
+describe('fixed', () => {
+  it('fixed decimals and width', () => {
+    expect(fixed(207.95, 'W', 6)).toBe('   208 W')
+    expect(fixed(10.98, 'V')).toBe('10.98 V')
+    expect(fixed(39.16, 'batt%')).toBe('39.2 %')
+    expect(fixed(NaN, 'W', 6)).toBe('     — W')
+    expect(fixed(null, '%', 3)).toBe('  — %')
+    expect(fixed(undefined, 'kg/min', 5)).toBe('    — kg/min')
+  })
+})
+
+describe('StatusBar', () => {
+  const fa = { ...frame, sun_pct: 54.15, wind_pct: 5.39, nets: [{ id: 0, v_nom: 12, v: 10.98, w_gen: 207.95, w_use: 207.95, r: 0.4313, r_pct: 43.13, batt_pct: null }, { id: 2, v_nom: 48, v: 48, w_gen: 462.41, w_use: 458, r: 1, r_pct: 100, batt_pct: 39.16 }] } as Frame
+  const fb = { ...frame, sun_pct: 100, wind_pct: 0, nets: [{ id: 0, v_nom: 12, v: 9.5, w_gen: 9.5, w_use: 9.5, r: 0.05, r_pct: 5, batt_pct: null }, { id: 2, v_nom: 48, v: 48, w_gen: 1462.4, w_use: 1458, r: 1, r_pct: 100, batt_pct: 9 }] } as Frame
+  const fields = (c: HTMLElement) => Array.from(c.querySelectorAll('.status .field')).map((e) => e.textContent ?? '')
+  it('status bar is steady', () => {
+    const { container, rerender } = render(<StatusBar frame={fa} />)
+    const a = fields(container)
+    expect(a.length).toBe(4) // sun, wind, two nets
+    expect(a.join('|')).toContain('10.98 V')
+    expect(a.join('|')).toContain('39.2 %')
+    rerender(<StatusBar frame={fb} />)
+    const b = fields(container)
+    expect(b.map((t) => t.length)).toEqual(a.map((t) => t.length))
+  })
+  it('no nets', () => {
+    const { container } = render(<StatusBar frame={{ ...frame, sun_pct: undefined, nets: [] } as unknown as Frame} />)
+    expect(container.textContent).toContain('No power networks')
+    expect(container.textContent).not.toContain('NaN')
+    expect(container.textContent).toContain('—')
+  })
+  it('no frame yet', () => {
+    const { container } = render(<StatusBar />)
+    expect(container.textContent).not.toContain('NaN')
+  })
+})
+
+describe('Hud banner', () => {
+  it('banner shows 3 lines', () => {
+    const tail = ['one', 'two', 'three', 'four', 'five']
+    const noop = () => {}
+    const { container } = render(<Hud send={noop} stopped={{ code: 101, stderrTail: tail, exe: 'x' }} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} />)
+    const text = container.querySelector('.banner')?.textContent ?? ''
+    expect(text).toContain('three')
+    expect(text).toContain('four')
+    expect(text).toContain('five')
+    expect(text).not.toContain('two')
+  })
+  it('top bar has no power figures', () => {
+    const noop = () => {}
+    const { container } = render(<Hud frame={frame} send={noop} onRestart={noop} onSave={noop} onLoad={noop} onFit={noop} />)
+    expect(container.textContent).not.toContain('V net')
   })
 })

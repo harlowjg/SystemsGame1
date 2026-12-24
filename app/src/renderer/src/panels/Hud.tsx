@@ -21,7 +21,8 @@ export function Hud({ frame, stopped, send, onRestart, onSave, onLoad, onFit }: 
     <header className="hud">
       {stopped && (
         <div className="banner">
-          Engine stopped (exit {String(stopped.code)}). {stopped.stderrTail.slice(-1)[0] ?? ''}
+          <span>Engine stopped (exit {String(stopped.code)}).</span>
+          <pre className="banner-tail">{stopped.stderrTail.slice(-3).join('\n')}</pre>
           <button onClick={onRestart}>Restart</button>
         </div>
       )}
@@ -36,17 +37,6 @@ export function Hud({ frame, stopped, send, onRestart, onSave, onLoad, onFit }: 
         </span>
         {frame && (
           <>
-            <span>Sun {show(frame.sun * 100)} %</span>
-            <span>Wind {show(frame.wind * 100)} %</span>
-            {frame.nets
-              .filter((n) => n.w_gen > 0 || n.w_use > 0)
-              .map((n) => (
-                <span key={n.id} className={n.r < 0.95 ? 'net short' : 'net'}>
-                  {`${n.v_nom} V net: ${show(n.v)} V · ${show(n.w_gen)} W in · ${show(n.w_use)} W out`}
-                  {n.batt_pct !== null && ` · battery ${show(n.batt_pct)} %`}
-                  {n.r < 1 && ` · ${show(n.r * 100)} % power`}
-                </span>
-              ))}
             {frame.goals.map((g) => (
               <span key={g.id} className={g.done ? 'goal done' : 'goal'} title={g.label}>
                 {g.label}: <b>{`${show(g.value)} / ${show(g.target)}`}</b>

@@ -1,5 +1,5 @@
 html, body, #root { margin: 0; height: 100%; background: #14151f; color: #dfe3f0; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
-.app { display: grid; grid-template-columns: 180px 1fr 280px; grid-template-rows: auto 1fr; height: 100%; }
+.app { display: grid; grid-template-columns: 180px 1fr 280px; grid-template-rows: auto 1fr auto; height: 100%; }
 .hud { grid-column: 1 / 4; }
 .palette { grid-row: 2; background: #1b1d2b; border-right: 1px solid #2a2d40; padding: 8px; overflow-y: auto; }
 .stage { grid-row: 2; position: relative; min-width: 0; }
@@ -34,3 +34,9 @@ button:hover { background: #2e3250; }
 label.knob { display: flex; gap: 6px; align-items: center; }
 .knob input[type=range] { width: 100%; }
 .knob-value { color: #9ca3af; font-size: 11px; }
+.status { grid-column: 1 / 4; grid-row: 3; display: flex; flex-wrap: wrap; gap: 4px 22px; padding: 5px 10px; background: #1b1d2b; border-top: 1px solid #2a2d40;
+  font: 12px ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; white-space: pre; color: #cbd5e1; }
+.status .net { color: #facc15; }
+.status .net.short { color: #fb7185; }
+.banner-tail { margin: 0; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #fca5a5; flex: 1; }
+.readouts td:last-child { font-family: ui-monospace, Consolas, monospace; white-space: pre; }
