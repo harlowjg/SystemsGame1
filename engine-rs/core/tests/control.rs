@@ -168,3 +168,18 @@ fn hold_full_steady_on_pipe_machines() {
         assert_eq!(w.nodes[&m].st.dur, dur, "{kind} wore while held");
     }
 }
+
+#[test]
+fn bus_through_counts_battery_charging() {
+    let mut w = world();
+    w.set_env_override(0.0, 1.0);
+    let b = at(&mut w, "battery");
+    let c = at(&mut w, "conv-24-48");
+    let wd = at(&mut w, "wind");
+    wire(&mut w, wd, "pout", c, "pin");
+    let bus = fan_out(&mut w, c, "pout", &[(b, "pin")]);
+    w.nets = sg_core::power::solve(&mut w, DT);
+    let charging = w.nodes[&b].st.watts;
+    assert!(charging > 0.0);
+    assert!((readouts(&w, bus)["w"] - charging).abs() < 1e-9, "through {} vs charging {charging}", readouts(&w, bus)["w"]);
+}

@@ -68,6 +68,30 @@ struct Conv {
     delivered: f64,
 }
 
+/// Split `total` W between batteries in proportion to `weight`, none above its `cap`;
+/// what a capped battery can't take goes to the others. Returns each share, in order.
+fn share(total: f64, caps: &[f64], weight: &[f64]) -> Vec<f64> {
+    let mut out = vec![0.0; caps.len()];
+    let mut open: Vec<usize> = (0..caps.len()).filter(|&i| caps[i] > 0.0 && weight[i] > 0.0).collect();
+    let mut left = total.max(0.0);
+    while left > 1e-12 && !open.is_empty() {
+        let sum: f64 = open.iter().map(|&i| weight[i]).sum();
+        let capped: Vec<usize> = open.iter().copied().filter(|&i| left * weight[i] / sum >= caps[i]).collect();
+        if capped.is_empty() {
+            for &i in &open {
+                out[i] = left * weight[i] / sum;
+            }
+            break;
+        }
+        for &i in &capped {
+            out[i] = caps[i];
+            left -= caps[i];
+        }
+        open.retain(|i| !capped.contains(i));
+    }
+    out
+}
+
 pub fn solve(world: &mut World, dt_game_s: f64) -> Vec<NetState> {
     let dt_h = dt_game_s / 3600.0;
     let nets_map = world.cable_nets();
@@ -172,16 +196,19 @@ pub fn solve(world: &mut World, dt_game_s: f64) -> Vec<NetState> {
                 surplus -= draw;
                 cv.delivered = cv.ess_req + draw * cv.eff;
             }
-            for &b in &net.batteries {
-                let w = charge_room(world, b).min(surplus);
-                surplus -= w;
+            // Parallel batteries share: an emptier one takes more.
+            let d = batt_def.as_ref();
+            let caps: Vec<f64> = net.batteries.iter().map(|&b| charge_room(world, b)).collect();
+            let room: Vec<f64> =
+                net.batteries.iter().map(|b| d.map_or(0.0, |d| d.param("wh")) - world.nodes[b].st.batt_wh).collect();
+            for (&b, w) in net.batteries.iter().zip(share(surplus, &caps, &room)) {
                 batt_flow.insert(b, w);
             }
         } else {
-            let mut short = ess_demand - supply;
-            for &b in &net.batteries {
-                let w = discharge_room(world, b).min(short);
-                short -= w;
+            // Parallel batteries share the shortfall by stored energy.
+            let caps: Vec<f64> = net.batteries.iter().map(|&b| discharge_room(world, b)).collect();
+            let stored: Vec<f64> = net.batteries.iter().map(|b| world.nodes[b].st.batt_wh).collect();
+            for (&b, w) in net.batteries.iter().zip(share(ess_demand - supply, &caps, &stored)) {
                 discharged += w;
                 batt_flow.insert(b, -w);
             }

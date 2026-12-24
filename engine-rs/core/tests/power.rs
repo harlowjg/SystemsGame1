@@ -116,3 +116,56 @@ fn isolated_consumer_unpowered() {
     assert_eq!(n.v_nom, 48);
     assert_eq!(n.w_gen, 0.0);
 }
+
+/// Three batteries on one bus bar, fed by two wind turbines through a converter.
+fn parallel_batteries(w: &mut World) -> Vec<sg_core::ids::NodeId> {
+    let bs: Vec<_> = (0..3).map(|_| at(w, "battery")).collect();
+    let c = at(w, "conv-24-48");
+    let winds: Vec<_> = (0..2).map(|_| (at(w, "wind"), "pout")).collect();
+    gather(w, &winds, c, "pin");
+    let targets: Vec<_> = bs.iter().map(|&b| (b, "pin")).collect();
+    fan_out(w, c, "pout", &targets);
+    bs
+}
+
+#[test]
+fn parallel_batteries_share_charge_evenly() {
+    let mut w = world();
+    w.set_env_override(0.0, 1.0);
+    let bs = parallel_batteries(&mut w);
+    sg_core::power::solve(&mut w, DT);
+    let gains: Vec<f64> = bs.iter().map(|b| w.nodes[b].st.batt_wh - 1200.0).collect();
+    assert!(gains[0] > 0.0, "gains {gains:?}");
+    for g in &gains[1..] {
+        assert!((g - gains[0]).abs() < 1e-9, "gains {gains:?}");
+    }
+}
+
+#[test]
+fn emptier_battery_takes_more_charge() {
+    let mut w = world();
+    w.set_env_override(0.0, 1.0);
+    let bs = parallel_batteries(&mut w);
+    w.nodes.get_mut(&bs[0]).unwrap().st.batt_wh = 2000.0;
+    sg_core::power::solve(&mut w, DT);
+    let full = w.nodes[&bs[0]].st.batt_wh - 2000.0;
+    let empty = w.nodes[&bs[1]].st.batt_wh - 1200.0;
+    assert!(full > 0.0 && empty > full, "fuller gained {full}, emptier gained {empty}");
+}
+
+#[test]
+fn parallel_batteries_share_discharge_evenly() {
+    let mut w = world();
+    w.set_env_override(0.0, 0.0);
+    let bs: Vec<_> = (0..3).map(|_| at(&mut w, "battery")).collect();
+    let sm = at(&mut w, "smelter");
+    let sources: Vec<_> = bs.iter().map(|&b| (b, "pout")).collect();
+    gather(&mut w, &sources, sm, "pin");
+    let nets = sg_core::power::solve(&mut w, DT);
+    assert_eq!(net_of(&nets, &w, sm).r, 1.0);
+    let used: Vec<f64> = bs.iter().map(|b| 1200.0 - w.nodes[b].st.batt_wh).collect();
+    assert!((used.iter().sum::<f64>() - 250.0 * DT / 3600.0).abs() < 1e-9, "used {used:?}");
+    for u in &used[1..] {
+        assert!((u - used[0]).abs() < 1e-9, "used {used:?}");
+    }
+}

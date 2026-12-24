@@ -205,10 +205,17 @@ pub fn readouts(world: &World, id: NodeId) -> BTreeMap<String, f64> {
             r.insert("on".into(), n.knobs["on"]);
         }
         k if k.starts_with("bus-") => {
-            // Power passing through: the bar's network's use this tick.
-            let net = world.cable_nets().net_of.get(&(id, "in1".to_string())).copied();
+            // Power passing through: the bar's network's use this tick, battery charging included.
+            let nets = world.cable_nets();
+            let net = nets.net_of.get(&(id, "in1".to_string())).copied();
             let used = net.and_then(|i| world.nets.iter().find(|s| s.id == i as u32)).map_or(0.0, |s| s.w_use);
-            r.insert("w".into(), used);
+            let charging: f64 = world
+                .nodes
+                .values()
+                .filter(|b| b.kind == "battery" && net.is_some() && nets.net_of.get(&(b.id, "pin".to_string())).copied() == net)
+                .map(|b| b.st.watts.max(0.0))
+                .sum();
+            r.insert("w".into(), used + charging);
         }
         k if is_machine(k) => {
             r.insert("state".into(), st.state.code());
