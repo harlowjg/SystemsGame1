@@ -92,8 +92,10 @@ export function linkLabel(link: LayoutLink, frame: Frame | undefined, layout: La
     case 'cable': {
       const v = cableVolts(link, layout, catalog)
       if (v === undefined) return 'Cable'
-      const amps = (id: string): number => frame?.nodes.find((n) => n.id === id)?.a ?? 0
-      const a = amps(link.to.node) || amps(link.from.node)
+      const node = (id: string) => frame?.nodes.find((n) => n.id === id)
+      // The load end's current; a converter's input side is `a_in` (its `a` is the output side).
+      const to = node(link.to.node)
+      const a = (to?.a_in ?? to?.a ?? 0) || (node(link.from.node)?.a ?? 0)
       return a ? `${v} V cable · ${fixed(a, 'A')}` : `${v} V cable`
     }
     case 'pipe': {

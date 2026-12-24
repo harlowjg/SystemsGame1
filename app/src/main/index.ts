@@ -67,10 +67,13 @@ ipcMain.handle('sg:restart', () => {
   engine?.stop()
   launchEngine()
 })
-ipcMain.handle('sg:run-reference', async () => {
+// A fresh slice world, the balance file (if given) before anything is placed, then the script.
+ipcMain.handle('sg:run-reference', async (_e, balance?: string) => {
+  if (!runner) return ['engine not running']
   const path = referenceScriptPath(app.getAppPath(), app.isPackaged, process.resourcesPath)
   const reqs = JSON.parse(readFileSync(path, 'utf-8')) as Record<string, unknown>[]
-  await runner?.runAll([{ cmd: 'new', scenario: 'slice' }, ...reqs])
+  const tune = balance ? [{ cmd: 'tune', path: balance }] : []
+  return runner.runAll([{ cmd: 'new', scenario: 'slice' }, ...tune, ...reqs])
 })
 ipcMain.handle('sg:balance-path', () => join(app.getPath('userData'), 'balance.toml'))
 ipcMain.handle('sg:exists', (_e, p: string) => existsSync(p))

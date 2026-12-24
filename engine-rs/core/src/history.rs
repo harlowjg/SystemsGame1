@@ -65,7 +65,12 @@ struct MachAcc {
 pub struct History {
     samples: VecDeque<Sample>,
     ticks: u32,
+    /// Keyed by the history's own net id (see `series_ids`), not the frame's position.
     nets: BTreeMap<u32, NetAcc>,
+    /// A network's identity is its lowest (node, port) terminal; each identity gets a number
+    /// that stays put while frame net numbers shift as parts come and go.
+    net_ids: BTreeMap<(NodeId, String), u32>,
+    next_net: u32,
     machines: BTreeMap<NodeId, MachAcc>,
     goal_start: Option<f64>,
     /// What each machine had made at the end of the last sample.
@@ -94,8 +99,10 @@ impl History {
             h.goal_start = goal_value(world);
         }
         h.ticks += 1;
+        let series = h.series_ids(world);
         for n in &world.nets {
-            let a = h.nets.entry(n.id).or_default();
+            let Some(&sid) = series.get(&n.id) else { continue };
+            let a = h.nets.entry(sid).or_default();
             a.v_nom = n.v_nom;
             a.ticks += 1;
             a.w_gen += n.w_gen;
@@ -122,8 +129,33 @@ impl History {
         world.history = h;
     }
 
+    /// Frame net number → history series id, numbering identities not seen before.
+    fn series_ids(&mut self, world: &World) -> BTreeMap<u32, u32> {
+        let mut lowest: BTreeMap<usize, &(NodeId, String)> = BTreeMap::new();
+        let cn = world.cable_nets();
+        for (term, &net) in &cn.net_of {
+            lowest.entry(net).or_insert(term); // net_of is sorted, so the first is the lowest
+        }
+        let mut out = BTreeMap::new();
+        for (net, term) in lowest {
+            let id = match self.net_ids.get(term) {
+                Some(&id) => id,
+                None => {
+                    let id = self.next_net;
+                    self.next_net += 1;
+                    self.net_ids.insert(term.clone(), id);
+                    id
+                }
+            };
+            out.insert(net as u32, id);
+        }
+        out
+    }
+
     fn emit(&mut self, world: &World) -> Sample {
-        let live: Vec<u32> = world.nets.iter().map(|n| n.id).collect();
+        let current = self.series_ids(world);
+        let live: Vec<u32> = current.values().copied().collect();
+        self.net_ids.retain(|_, id| live.contains(id));
         let nets = std::mem::take(&mut self.nets)
             .into_iter()
             .filter(|(id, _)| live.contains(id))

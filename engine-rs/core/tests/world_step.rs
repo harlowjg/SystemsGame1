@@ -169,3 +169,26 @@ fn sandbox_has_no_goal() {
     let w = World::new_scenario("sandbox", 1).unwrap();
     assert!(w.goals.is_empty());
 }
+
+// A converter's `a` is its output side; the cable into it carries the input-side current,
+// which the frame gives as `a_in` (the hover label on that cable uses it).
+#[test]
+fn converter_reports_input_current() {
+    let mut w = World::new_scenario("slice", 1).unwrap();
+    slice_line(&mut w);
+    w.set_env_override(0.9, 0.5);
+    run(&mut w, 50);
+    let v = serde_json::to_value(w.frame(1)).unwrap();
+    let c12 = w.nodes.values().find(|n| n.kind == "conv-12-48").unwrap().id;
+    let node = v["nodes"].as_array().unwrap().iter().find(|n| n["id"] == serde_json::to_value(c12).unwrap()).unwrap().clone();
+    let net_in = w.cable_nets().net_of[&(c12, "pin".to_string())] as u32;
+    let v_in = w.nets.iter().find(|n| n.id == net_in).unwrap().v;
+    let eff = w.catalog.get("conv-12-48").unwrap().param("eff");
+    let a_in = node["a_in"].as_f64().expect("converter has a_in");
+    let w_out = node["w"].as_f64().unwrap();
+    assert!(w_out > 0.0);
+    assert!((a_in * v_in - w_out / eff).abs() < 1e-6, "a_in {a_in} × {v_in} V vs {w_out} W / {eff}");
+    // Machines carry no a_in.
+    let press = v["nodes"].as_array().unwrap().iter().find(|n| n["state"].is_string()).unwrap();
+    assert!(press.get("a_in").is_none());
+}

@@ -8,7 +8,8 @@ const PATH = 'C:/u/balance.toml'
 let sent: Record<string, unknown>[]
 let files: Set<string>
 let opened: string[]
-let refs: number
+let refs: (string | undefined)[]
+let refErrors: string[]
 let refuse: (o: Record<string, unknown>) => string | null
 
 // A fake engine behind the preload bridge: records commands and answers each one.
@@ -32,8 +33,9 @@ function fakeSg(): void {
       opened.push(p)
       return ''
     },
-    runReference: async () => {
-      refs++
+    runReference: async (balance?: string) => {
+      refs.push(balance)
+      return refErrors
     }
   }
 }
@@ -44,7 +46,8 @@ beforeEach(() => {
   sent = []
   files = new Set()
   opened = []
-  refs = 0
+  refs = []
+  refErrors = []
   refuse = () => null
   _resetForTests()
   store.set({ message: undefined })
@@ -88,10 +91,31 @@ describe('balance', () => {
     await newWorld('sandbox')
     expect(sent[0]).toMatchObject({ cmd: 'new', scenario: 'sandbox' })
     expect(cmds()).toEqual(['new', 'tune', 'catalog'])
+  })
+
+  // Parts take knob defaults and battery charge from the catalog when placed, so the balance
+  // file must be in force before the reference script builds (as `systems-cli --tune` does).
+  it('reference_line_built_under_balance', async () => {
+    files.add(PATH)
+    await applyBalance()
     sent = []
     await newWorld('reference')
-    expect(refs).toBe(1)
-    expect(cmds()).toEqual(['tune', 'catalog'])
+    expect(refs).toEqual([PATH])
+    expect(cmds()).toEqual(['catalog'])
+  })
+
+  it('reference_line_without_balance', async () => {
+    await newWorld('reference')
+    expect(refs).toEqual([undefined])
+    expect(cmds()).toEqual(['catalog'])
+  })
+
+  it('reference_line_errors_shown', async () => {
+    files.add(PATH)
+    await applyBalance()
+    refErrors = ['balance.toml: unknown kind presss']
+    await newWorld('reference')
+    expect(store.get().message?.text).toContain('unknown kind presss')
   })
 
   it('reset_stops_reapplying', async () => {

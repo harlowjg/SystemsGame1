@@ -20,6 +20,9 @@ pub struct NodeState {
     /// Watts used (consumers) or supplied (generators, converters); battery: + charging, − discharging.
     pub watts: f64,
     pub amps: f64,
+    /// Converters only: current on the input side (`amps` is the output side).
+    #[serde(default)]
+    pub amps_in: f64,
     /// Battery energy, Wh.
     pub batt_wh: f64,
     /// Material waiting at input ports: port → material → kg.

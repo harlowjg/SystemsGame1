@@ -78,3 +78,35 @@ describe('link labels', () => {
     expect(linkLabel(layout.links[1], undefined, layout, catalog)).toBe('Pipe')
   })
 })
+
+describe('converter cable label', () => {
+  // A converter's `a` is its output side; the cable into it carries the input-side `a_in`.
+  const conv = (id: string, v: number, dir: 'in' | 'out', side: 'left' | 'right') => ({ ...cable(id, v), dir, side })
+  const cat: Catalog = {
+    ...catalog,
+    kinds: [
+      ...catalog.kinds,
+      { kind: 'bus-12', name: 'Bus bar 12 V', w: 60, h: 160, knobs: [], readouts: [], params: {}, ports: [cable('out1', 12)] },
+      { kind: 'conv-12-48', name: 'Converter', w: 120, h: 80, knobs: [], readouts: [], params: {}, ports: [conv('pin', 12, 'in', 'left'), conv('pout', 48, 'out', 'right')] }
+    ]
+  }
+  const lay: Layout = {
+    type: 'layout', seq: 1,
+    nodes: [{ id: 'b', kind: 'bus-12', x: 0, y: 0 }, { id: 'c', kind: 'conv-12-48', x: 100, y: 0 }, { id: 'p', kind: 'press', x: 300, y: 0 }],
+    links: [link('in', 'cable', ['b', 'out1'], ['c', 'pin']), link('out', 'cable', ['c', 'pout'], ['p', 'pin'])]
+  }
+  const fr = {
+    ...frame,
+    nodes: [
+      { id: 'b', w: 0, a: 0, buf_in: 0, buf_out: 0, readouts: {} },
+      { id: 'c', w: 300, a: 6.25, a_in: 26.04, buf_in: 0, buf_out: 0, readouts: {} },
+      { id: 'p', w: 0, a: 0, buf_in: 0, buf_out: 0, readouts: {} }
+    ]
+  } as unknown as Frame
+  it('input_cable_uses_a_in', () => {
+    expect(linkLabel(lay.links[0], fr, lay, cat)).toBe('12 V cable · 26.04 A')
+  })
+  it('output_cable_uses_a', () => {
+    expect(linkLabel(lay.links[1], fr, lay, cat)).toBe('48 V cable · 6.25 A')
+  })
+})

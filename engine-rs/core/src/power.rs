@@ -202,7 +202,9 @@ pub fn solve(world: &mut World, dt_game_s: f64) -> Vec<NetState> {
             st.amps = if v > 0.0 { w / v } else { 0.0 };
         }
         for c in &net.exports {
-            w_use += convs[c].delivered / convs[c].eff;
+            let draw = convs[c].delivered / convs[c].eff;
+            w_use += draw;
+            world.nodes.get_mut(c).unwrap().st.amps_in = if v > 0.0 { draw / v } else { 0.0 };
         }
         for &g in &net.generators {
             let st = &mut world.nodes.get_mut(&g).unwrap().st;

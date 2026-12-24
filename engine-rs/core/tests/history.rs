@@ -77,10 +77,11 @@ fn rewire_mid_window() {
     for m in last.machines.keys() {
         assert!(w.nodes.contains_key(m));
     }
-    let live: Vec<u32> = w.nets.iter().map(|n| n.id).collect();
-    for n in &last.nets {
-        assert!(live.contains(&n.id), "net {} gone", n.id);
-    }
+    // History net ids are series ids, not frame positions: one per existing network, no repeats.
+    assert!(last.nets.len() <= w.nets.len());
+    let mut ids: Vec<u32> = last.nets.iter().map(|n| n.id).collect();
+    ids.dedup();
+    assert_eq!(ids.len(), last.nets.len());
 }
 
 #[test]
@@ -90,4 +91,25 @@ fn history_not_saved() {
     assert!(!w.history.samples().is_empty());
     let b = World::load_json(&w.save_json()).unwrap();
     assert!(b.history.samples().is_empty());
+}
+
+// Frame net numbers are positions and shift when a part goes; a history series must keep
+// following one network (review finding: removing the 12→48 converter renumbered the nets).
+#[test]
+fn net_series_keep_identity_after_renumbering() {
+    let (mut w, _) = line_world();
+    run(&mut w, SAMPLE_TICKS as u64);
+    let c12 = w.nodes.values().find(|n| n.kind == "conv-12-48").unwrap().id;
+    w.remove(c12).unwrap();
+    run(&mut w, SAMPLE_TICKS as u64);
+    let s = w.history.samples();
+    assert_eq!(s.len(), 2);
+    for a in &s[0].nets {
+        if let Some(b) = s[1].nets.iter().find(|b| b.id == a.id) {
+            assert_eq!(a.v_nom, b.v_nom, "series {} changed from {} V to {} V", a.id, a.v_nom, b.v_nom);
+        }
+    }
+    // The 24 V wind network survived the removal and keeps its series.
+    let v24: Vec<u32> = s.iter().map(|x| x.nets.iter().find(|n| n.v_nom == 24).unwrap().id).collect();
+    assert_eq!(v24[0], v24[1]);
 }

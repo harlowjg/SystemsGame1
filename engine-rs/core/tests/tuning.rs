@@ -89,3 +89,18 @@ fn goal_target_follows() {
     w.set_tuning(Tuning::from_toml("[tuning]\ngoal_frames = 100\n", &Catalog::builtin()).unwrap());
     assert_eq!(w.goals[0].target, 100.0);
 }
+
+// The engine divides by these (or makes something from nothing at 0): 0 would fill frames and
+// the CSV with NaN, so a balance file must keep them above 0.
+#[test]
+fn divisor_params_must_be_positive() {
+    let base = Catalog::builtin();
+    for (kind, p) in [("conv-12-48", "eff"), ("press", "cycle_s"), ("press", "kg_per"), ("battery", "wh"), ("assembler", "need")] {
+        let f = format!("[[kind]]\nkind = \"{kind}\"\nparams = {{ {p} = 0 }}\n");
+        let e = Tuning::from_toml(&f, &base).unwrap_err();
+        assert_eq!(e.code, ErrorCode::BadRequest, "{f}");
+        assert!(e.message.contains(&format!("{kind}.{p}")) && e.message.contains("> 0"), "{}", e.message);
+    }
+    // Other params may still be 0.
+    Tuning::from_toml("[[kind]]\nkind = \"press\"\nparams = { watts = 0 }\n", &base).unwrap();
+}

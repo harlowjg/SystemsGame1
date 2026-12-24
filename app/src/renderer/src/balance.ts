@@ -65,8 +65,15 @@ export async function editBalance(): Promise<void> {
 }
 
 export async function newWorld(kind: NewKind): Promise<void> {
-  if (kind === 'reference') await window.sg.runReference()
-  else await command({ cmd: 'new', scenario: kind })
+  if (kind === 'reference') {
+    // The balance goes in between `new` and the build: placing reads knob defaults and battery
+    // charge from the catalog, so the line must be built under it (as systems-cli --tune does).
+    const errors = await window.sg.runReference(applied ? await window.sg.balancePath() : undefined)
+    if (errors.length) say(`Reference line: ${errors.join('; ')}`)
+    await refreshCatalog()
+    return
+  }
+  await command({ cmd: 'new', scenario: kind })
   if (applied) {
     const path = await window.sg.balancePath()
     if (await apply(path)) return

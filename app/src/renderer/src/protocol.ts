@@ -96,6 +96,8 @@ export interface NodeFrame {
   knobs?: Record<string, number>
   ctl?: { status: MState; pull: boolean; knobs?: Record<string, number> }
   venting?: boolean
+  /** Converters only: input-side current (`a` is the output side). */
+  a_in?: number
 }
 export interface BeltFrame {
   id: string

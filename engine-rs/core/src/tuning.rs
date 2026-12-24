@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+/// Params the engine divides by (or that would make something from nothing at 0).
+pub const POSITIVE_PARAMS: &[&str] = &["eff", "cycle_s", "kg_per", "wh", "need"];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tuning {
@@ -91,8 +94,8 @@ impl Tuning {
         Ok(t)
     }
 
-    /// Every name exists in `base` and every value is finite and ≥ 0
-    /// (knob defaults also within the knob's range).
+    /// Every name exists in `base` and every value is finite and ≥ 0, the params in
+    /// `POSITIVE_PARAMS` > 0 (knob defaults also within the knob's range).
     pub fn check(&self, base: &Catalog) -> Result<(), String> {
         let ok = |name: &str, v: f64| {
             if v.is_finite() && v >= 0.0 {
@@ -113,6 +116,9 @@ impl Tuning {
                     return Err(format!("{kind} has no param {p:?}"));
                 }
                 ok(&format!("{kind}.{p}"), v)?;
+                if POSITIVE_PARAMS.contains(&p.as_str()) && v <= 0.0 {
+                    return Err(format!("{kind}.{p} = {v} must be > 0"));
+                }
             }
             for (k, &v) in &kt.knobs {
                 let kd = def.knob(k).ok_or(format!("{kind} has no knob {k:?}"))?;

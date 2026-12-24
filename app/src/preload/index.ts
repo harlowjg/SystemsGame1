@@ -21,8 +21,11 @@ const api = {
   ready: (): void => ipcRenderer.send('sg:ready'),
   /** Developer aid: SG_STATS=1 opens the Stats panel on start (for screenshots). */
   devStats: process.env.SG_STATS === '1',
-  /** Starts a slice world and builds the reference line from the bundled script. */
-  runReference: (): Promise<void> => ipcRenderer.invoke('sg:run-reference'),
+  /**
+   * Starts a slice world, applies the balance file if given, and builds the reference line from
+   * the bundled script. Resolves to the engine's refusals, if any.
+   */
+  runReference: (balance?: string): Promise<string[]> => ipcRenderer.invoke('sg:run-reference', balance),
   balancePath: (): Promise<string> => ipcRenderer.invoke('sg:balance-path'),
   exists: (p: string): Promise<boolean> => ipcRenderer.invoke('sg:exists', p),
   /** Opens a file in the system's editor; resolves to '' or the reason it could not. */
